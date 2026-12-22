@@ -103,6 +103,8 @@ test("scheduled tick advances only enabled ready tasks",async()=>{
  assert.deepEqual(saved.dossier.verifiedSources,[]);
  assert.deepEqual(saved.dossier.candidateSources,["https://example.com/report"]);
  assert.equal(saved.state,"awaiting_source_verification");
+ assert.equal((await tick(env,options)).state,"awaiting_source_verification");
+ assert.equal((await store.load("tick")).leadExtractionAttempted,true);
  assert.equal((await tick(env,options)).state,"idle");assert.equal(calls,2);
  }finally{db.close();}
 });
@@ -158,4 +160,17 @@ test("structured lead review preserves evidence and prevents duplicate transitio
  assert.equal(task.leadReview[1].status,"needs_evidence");
  assert.equal(task.leadReview.every(l=>l.outreachAllowed===false),true);
  assert.equal((await saveLeadReview(store,"test",leads,[])).state,"HOLD");
+});
+
+test("explicit lead extraction does not invent companies or authorize outreach",async()=>{
+ const {processLeadExtraction}=await import("./lead-extraction.mjs");
+ const url="https://example.com/report";
+ const lead={company:"Synthetic supplier",role:"supplier",claims:[{url,quote:"Synthetic supplier produces aluminium ingots"}]};
+ let task={state:"awaiting_source_verification",revision:1,dossier:{candidateSources:[url],answers:[{text:JSON.stringify({leads:[lead]})},{text:"Unstructured company name"}]}};
+ const store={load:async()=>task,compareAndSet:async(id,rev,patch)=>{if(rev!==task.revision)return false;task={...task,...patch,revision:rev+1};return true;}};
+ assert.equal((await processLeadExtraction(store,"test")).state,"lead_review_pending");
+ assert.equal(task.leadReview.length,1);
+ assert.equal(task.leadReview[0].status,"needs_evidence");
+ assert.equal(task.leadReview[0].outreachAllowed,false);
+ assert.equal((await processLeadExtraction(store,"test")).state,"HOLD");
 });

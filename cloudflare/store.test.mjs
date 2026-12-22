@@ -527,3 +527,28 @@ test("business page extraction retains public product and contact page evidence 
  assert.equal(extractBusinessPage({url:"http://example.com",text:"x"}).state,"HOLD");
  assert.equal(extractBusinessPage({url:"https://example.com",text:"x".repeat(262145)}).state,"HOLD");
 });
+
+test("company page scheduler retains public evidence with trusted URL policy and independent quota",async()=>{
+ const {tick}=await import("./tick.mjs");
+ const db=new DatabaseSync(":memory:");
+ try{
+ db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+ const DB={prepare(sql){return {async first(){return db.prepare(sql).get()||null;},bind(...args){return {async first(){return db.prepare(sql).get(...args)||null;},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}};}};
+ const site="https://example.com/";
+ const original={state:"discovery_report_ready",profileAttempt:"finished",report:{profileResults:[{lei:"12345678901234567890"}],businessEvidencePlan:[{lei:"12345678901234567890",website:site},{lei:"12345678901234567891",website:"https://untrusted.example/"}]}};
+ db.prepare("INSERT INTO tasks(id,revision,body) VALUES (?,0,?)").run("business",JSON.stringify(original));
+ const env={DB,RESEARCH_ENABLED:"true",BUSINESS_PAGE_ENABLED:"true",SOURCE_URL_ALLOWLIST:JSON.stringify([site])};
+ let calls=0;
+ const options={now:new Date("2026-12-22T00:00:00Z"),transport:async(url)=>{calls++;assert.equal(url,site);return new Response('<title>Synthetic</title><h1>Aluminium ingots</h1><a href="/contact">Contact</a>',{headers:{"content-type":"text/html"}});}};
+ assert.equal((await tick(env,options)).state,"STOP");assert.equal(calls,0);
+ db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('business_page','2026-12-22',1)");
+ assert.equal((await tick(env,options)).state,"business_page_report_ready");
+ const task=await openStore(DB).load("business");
+ assert.equal(task.businessPageAttempt,"finished");assert.equal(task.report.businessPages.length,1);
+ assert.deepEqual(task.report.profileResults,original.report.profileResults);
+ assert.equal(task.report.businessPages[0].result.headings[0],"Aluminium ingots");
+ assert.equal(task.report.businessPages[0].result.links[0].url,site+"contact");
+ assert.equal(task.report.outreachAllowed,false);assert.equal(calls,1);
+ await tick(env,options);assert.equal(calls,1);
+ }finally{db.close();}
+});

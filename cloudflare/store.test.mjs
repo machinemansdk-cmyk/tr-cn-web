@@ -78,3 +78,23 @@ test("AI transport cannot exceed durable quota",async()=>{
  assert.equal((await request(args)).state,"HOLD");assert.equal(calls,1);
  }finally{db.close();}
 });
+
+test("scheduled tick advances only enabled ready tasks",async()=>{
+ const {tick}=await import("./tick.mjs");
+ const db=new DatabaseSync(":memory:");
+ try{
+ db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+ const binding={prepare(sql){return {async first(){return db.prepare(sql).get()||null;},bind(...args){return {async first(){return db.prepare(sql).get(...args)||null;},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}};}};
+ const store=openStore(binding);await store.create("tick","synthetic");
+ const providers=[["qwen","china"],["gemini","international"]].map(([id,region])=>({id,region,authorized:true,available:true,cost:0,remaining:1,model:"mock",key:"mock",policy:{authorized:true,zeroCostConfirmed:true,hardSpendCapConfirmed:true,remaining:1}}));
+ const env={DB:binding,RESEARCH_ENABLED:"true",PROVIDER_CONFIG:JSON.stringify(providers)};
+ const now=new Date("2026-12-22T00:00:00Z");
+ let calls=0;const options={now,transport:async()=>{calls++;return {ok:true,json:async()=>({choices:[{message:{content:"synthetic"}}]})};}};
+ assert.equal((await tick(env,options)).state,"STOP");
+ db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('qwen','2026-12-22',1),('gemini','2026-12-22',1)");
+ assert.equal((await tick(env,options)).state,"ready_for_synthesis");
+ assert.equal((await store.load("tick")).state,"ready_for_synthesis");
+ assert.equal(calls,2);
+ assert.equal((await tick(env,options)).state,"idle");assert.equal(calls,2);
+ }finally{db.close();}
+});

@@ -623,3 +623,15 @@ test("research console displays mirror discrepancy without hiding original data"
  assert.ok(elements.status.textContent.includes("进口/出口金额比：12.64"));
  assert.deepEqual(JSON.parse(elements.result.textContent).report,report);
 });
+
+test("multilingual aluminium product screening retains evidence and never verifies supplier role",async()=>{
+ const {screenProducts}=await import("./product-match.mjs");
+ const report={businessPages:[{lei:"test",result:{state:"received",source:"https://example.com/",title:"ALÜMİNYUM TALAŞI",headings:["Aluminium scrap","产品：铝灰","Aluminium sheets"],links:[{label:"Aluminum turnings"}]}},{lei:"other",result:{state:"received",source:"https://example.org/",title:"Aluminium windows",headings:[],links:[]}}]};
+ const result=screenProducts(report);
+ assert.equal(result.status,"candidate_product_matches");
+ assert.deepEqual(result.evidence.map(x=>x.product).sort(),["aluminium_chips","aluminium_dross","aluminium_scrap"]);
+ assert.ok(result.evidence.every(x=>x.lei==="test"&&x.source==="https://example.com/"&&!x.supplierVerified&&!x.outreachAllowed));
+ assert.ok(result.evidence.find(x=>x.product==="aluminium_chips").quotes.includes("ALÜMİNYUM TALAŞI"));
+ assert.equal(screenProducts({businessPages:[report.businessPages[1]]}).status,"no_product_evidence");
+ assert.equal(screenProducts({}).outreachAllowed,false);
+});

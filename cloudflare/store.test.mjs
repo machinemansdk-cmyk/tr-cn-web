@@ -609,3 +609,17 @@ test("mirror scheduler preserves annual research and consumes one quota only",as
  await tick(env,options);assert.equal(calls,1);
  }finally{db.close();}
 });
+
+test("research console displays mirror discrepancy without hiding original data",async()=>{
+ const vm=await import("node:vm");
+ const {researchUI}=await import("./research-ui.mjs");
+ const elements=Object.fromEntries(["task","token","id","prompt","year","reporter","partner","hs","flow","keyword","trade","discovery","query","clear","status","result"].map(id=>[id,{value:"",textContent:"",reportValidity:()=>true,addEventListener(){}}]));
+ elements.id.value="test";elements.token.value="synthetic";
+ const report={mirror:{state:"received",requiresReconciliation:true,valueRatio:631872/49988},outreachAllowed:false};
+ const context=vm.createContext({document:{getElementById:id=>elements[id]},AbortSignal,fetch:async()=>new Response(JSON.stringify({report}))});
+ vm.runInContext(await researchUI("/research.js").text(),context);
+ await vm.runInContext("request(false)",context);
+ assert.ok(elements.status.textContent.includes("双边贸易统计需核对"));
+ assert.ok(elements.status.textContent.includes("进口/出口金额比：12.64"));
+ assert.deepEqual(JSON.parse(elements.result.textContent).report,report);
+});

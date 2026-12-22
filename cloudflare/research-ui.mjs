@@ -23,6 +23,12 @@ async function request(create,trade=false,discovery=false){
  if(Array.isArray(report.registryResults))lines.push("法人登记查询："+report.registryResults.length+"项");
  if(Array.isArray(report.profileResults))lines.push("经营资料查询："+report.profileResults.length+"项");
  if(Array.isArray(report.businessPages))lines.push("网页证据查询："+report.businessPages.length+"项");
+ if(report.productScreening){
+ const labels={aluminium_scrap:"废铝",aluminium_chips:"铝屑",aluminium_dross:"铝灰"};
+ const matches=Array.isArray(report.productScreening.evidence)?report.productScreening.evidence:[];
+ const names=[...new Set(matches.map(x=>labels[x.product]).filter(Boolean))];
+ lines.push(names.length?"候选产品："+names.join("、")+"（仅关键词证据）":"未发现目标产品证据");
+ }
  if(report.mirror?.state==="received"){
  if(report.mirror.requiresReconciliation)lines.push("双边贸易统计需核对");
  if(Number.isFinite(report.mirror.valueRatio))lines.push("进口/出口金额比："+report.mirror.valueRatio.toFixed(2));

@@ -257,3 +257,18 @@ test("private task API denies missing secrets and preserves duplicate task",asyn
  assert.equal((await worker.fetch(post("bad/id","synthetic"),env)).status,400);
  }finally{db.close();}
 });
+
+test("research console serves same-origin assets and keeps private API closed",async()=>{
+ const {default:worker}=await import("./worker.mjs");
+ const root="https://example.com";
+ const page=await worker.fetch(new Request(root+"/research"));
+ assert.equal(page.status,200);
+ assert.ok(page.headers.get("Content-Security-Policy").includes("connect-src 'self'"));
+ assert.ok((await page.text()).includes('type="password"'));
+ const script=await worker.fetch(new Request(root+"/research.js"));
+ const source=await script.text();
+ assert.doesNotThrow(()=>new Function(source));
+ assert.equal(/localStorage|sessionStorage|innerHTML/.test(source),false);
+ assert.equal((await worker.fetch(new Request(root+"/research.css"))).status,200);
+ assert.equal((await worker.fetch(new Request(root+"/api/tasks/test"))).status,401);
+});

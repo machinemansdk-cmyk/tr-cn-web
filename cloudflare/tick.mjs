@@ -1,3 +1,4 @@
+import {advanceBusinessPage} from "./business-page-queue.mjs";
 import {advanceProfile} from "./profile-queue.mjs";
 import {runDiscoveryTask} from "./discovery-task.mjs";
 import {runTradeTask} from "./trade-task.mjs";
@@ -48,6 +49,13 @@ export async function tick(env,{transport=globalThis.fetch,signal=AbortSignal.ti
  if(env.COMPANY_PROFILE_ENABLED==="true"){
   const profile=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='discovery_report_ready' AND COALESCE(json_extract(body,'$.profileAttempt'),'') NOT IN ('inflight','finished') AND EXISTS (SELECT 1 FROM quota WHERE provider='wikidata' AND period=? AND remaining>0) ORDER BY id LIMIT 1").bind(now.toISOString().slice(0,10)).first();
   if(profile)return advanceProfile(openStore(env.DB),profile.id,{transport,signal,stopped:()=>gate.stopped(),reserve:()=>gate.reserve("wikidata",now.toISOString().slice(0,10))});
+ }
+ if(env.BUSINESS_PAGE_ENABLED==="true"){
+  let allowedUrls=[];try{allowedUrls=JSON.parse(env.SOURCE_URL_ALLOWLIST||"[]");}catch{}
+  if(Array.isArray(allowedUrls)&&allowedUrls.length){
+   const page=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='discovery_report_ready' AND json_extract(body,'$.profileAttempt')='finished' AND COALESCE(json_extract(body,'$.businessPageAttempt'),'') NOT IN ('inflight','finished') AND EXISTS (SELECT 1 FROM quota WHERE provider='business_page' AND period=? AND remaining>0) ORDER BY id LIMIT 1").bind(now.toISOString().slice(0,10)).first();
+   if(page)return advanceBusinessPage(openStore(env.DB),page.id,{allowedUrls,transport,signal,stopped:()=>gate.stopped(),reserve:()=>gate.reserve("business_page",now.toISOString().slice(0,10))});
+  }
  }
  let providers;
  try{providers=JSON.parse(env.PROVIDER_CONFIG||"[]");}catch{return {state:"HOLD"};}

@@ -340,3 +340,19 @@ test("registry queue cannot dispatch without STOP clearance and quota",async()=>
  assert.equal((await verifyRegistry(store,"test",{transport,stopped:async()=>false,reserve:async()=>true})).state,"HOLD");
  assert.equal(calls,0);
 });
+
+test("overlapping verification and report writes cannot invalidate inflight revision",async()=>{
+ const {verifyRegistry}=await import("./registry-queue.mjs");
+ const {verifyQueue}=await import("./source-queue.mjs");
+ const {persistReport}=await import("./report.mjs");
+ let task={revision:1,state:"lead_review_pending",priorityPrepared:true,verificationQueue:[],registryAttempt:"inflight"};
+ let writes=0,calls=0;
+ const store={load:async()=>task,compareAndSet:async()=>{writes++;return true;}};
+ const options={stopped:async()=>false,reserve:async()=>true,transport:async()=>{calls++;throw Error("unexpected network");}};
+ assert.equal((await verifyQueue(store,"test",options)).state,"HOLD");
+ assert.equal((await persistReport(store,"test")).state,"HOLD");
+ task={...task,registryAttempt:null,sourceAttempt:"inflight"};
+ assert.equal((await verifyRegistry(store,"test",options)).state,"HOLD");
+ assert.equal((await persistReport(store,"test")).state,"HOLD");
+ assert.equal(writes,0);assert.equal(calls,0);
+});

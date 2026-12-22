@@ -424,3 +424,39 @@ test("authenticated trade task runs independently with durable quota and no repl
  await tick(env,options);assert.equal(calls,2);
  }finally{db.close();}
 });
+
+test("discovery task persists candidates, respects quota and resumes exact registry checks",async()=>{
+ const {tick}=await import("./tick.mjs");
+ const db=new DatabaseSync(":memory:");
+ try{
+ db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+ const DB={prepare(sql){return {async first(){return db.prepare(sql).get()||null;},bind(...args){return {async first(){return db.prepare(sql).get(...args)||null;},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}};}};
+ const token="synthetic-test-token-not-a-real-secret";
+ const env={DB,TASK_API_TOKEN:token,RESEARCH_ENABLED:"true",COMPANY_DISCOVERY_ENABLED:"true"};
+ const api="https://example.invalid/api/tasks";
+ const headers={Authorization:"Bearer "+token,"Content-Type":"application/json"};
+ const post=(keyword,auth=true)=>worker.fetch(new Request(api+"/discovery",{method:"POST",headers:auth?headers:{"Content-Type":"application/json"},body:JSON.stringify({id:"discover",keyword})}),env);
+ assert.equal((await post("Aluminium",false)).status,401);
+ assert.equal((await post("a")).status,400);
+ assert.equal((await post("Aluminium")).status,201);
+ assert.equal((await post("Aluminium")).status,409);
+ const lei="12345678901234567890";let calls=0;
+ const options={now:new Date("2026-12-22T00:00:00Z"),transport:async(url)=>{
+ calls++;const u=new URL(url);assert.equal(u.hostname,"api.gleif.org");
+ if(u.pathname.endsWith("fuzzycompletions"))return new Response(JSON.stringify({data:[{attributes:{value:"Synthetic Aluminium"},relationships:{"lei-records":{data:{id:lei}}}}]}));
+ assert.equal(u.pathname,"/api/v1/lei-records/"+lei);
+ return new Response(JSON.stringify({data:{attributes:{lei,entity:{legalName:{name:"Synthetic Aluminium"},legalAddress:{country:"TR"},status:"ACTIVE"},registration:{status:"ISSUED"}}}}));
+ }};
+ assert.equal((await tick(env,options)).state,"STOP");assert.equal(calls,0);
+ db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('gleif','2026-12-22',1)");
+ assert.equal((await tick(env,options)).state,"discovery_registry_ready");assert.equal(calls,1);
+ await tick(env,options);assert.equal(calls,1);
+ assert.equal((await openStore(DB).load("discover")).discovery.candidates[0].lei,lei);
+ db.exec("UPDATE quota SET remaining=1 WHERE provider='gleif'");
+ assert.equal((await tick(env,options)).state,"discovery_report_ready");
+ const result=await (await worker.fetch(new Request(api+"/discover",{headers}),env)).json();
+ assert.equal(result.report.registryResults[0].registry.records[0].country,"TR");
+ assert.equal(result.report.outreachAllowed,false);assert.equal(calls,2);
+ await tick(env,options);assert.equal(calls,2);
+ }finally{db.close();}
+});

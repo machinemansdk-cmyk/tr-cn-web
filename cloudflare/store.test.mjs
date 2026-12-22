@@ -187,3 +187,14 @@ test("candidate grouping retains provenance without verifying company identity",
  assert.equal(groups[1].independentReports,false);
  assert.equal(mergeCandidates([rows[0],{...rows[1],provider:"qwen"}])[0].independentReports,false);
 });
+
+test("verification priority is durable and cannot authorize outreach",async()=>{
+ const {persistPriority}=await import("./lead-priority.mjs");
+ const obs={claims:[{claim:{url:"https://example.com"},result:{status:"missing_snapshot"}}]};
+ let task={revision:1,state:"lead_review_pending",leadReview:[{company:"A",role:"buyer",observations:[]},{company:"B",role:"supplier",observations:[obs],independentReports:true}]};
+ const store={load:async()=>task,compareAndSet:async(id,rev,patch)=>{if(rev!==task.revision)return false;task={...task,...patch,revision:rev+1};return true;}};
+ assert.equal((await persistPriority(store,"test")).state,"verification_queue_ready");
+ assert.deepEqual(task.verificationQueue.map(x=>x.company),["B","A"]);
+ assert.equal(task.verificationQueue.every(x=>!x.outreachAllowed&&!x.identityVerified),true);
+ assert.equal((await persistPriority(store,"test")).state,"HOLD");
+});

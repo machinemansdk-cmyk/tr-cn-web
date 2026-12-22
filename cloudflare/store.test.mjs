@@ -390,3 +390,33 @@ test("trade comparison preserves missing data, comparability and estimated statu
  assert.equal(compareTrade({...a,valueUSD:0},b).growthPercent,null);
  assert.equal(compareTrade(a,{...b,netWeightKg:0}).unitValueUSDPerKg,null);
 });
+
+test("authenticated trade task runs independently with durable quota and no replay",async()=>{
+ const {tick}=await import("./tick.mjs");
+ const db=new DatabaseSync(":memory:");
+ try{
+ db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+ const DB={prepare(sql){return {async first(){return db.prepare(sql).get()||null;},bind(...args){return {async first(){return db.prepare(sql).get(...args)||null;},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}};}};
+ const token="synthetic-test-token-not-a-real-secret";
+ const env={DB,TASK_API_TOKEN:token,RESEARCH_ENABLED:"true",TRADE_LOOKUP_ENABLED:"true"};
+ const body={id:"market",query:{year:2024,reporter:842,partner:0,hs:"0901",flow:"M"}};
+ const post=(data,auth=true)=>worker.fetch(new Request("https://example.invalid/api/tasks/trade",{method:"POST",headers:{"Content-Type":"application/json",...(auth?{Authorization:"Bearer "+token}:{})},body:JSON.stringify(data)}),env);
+ assert.equal((await post(body,false)).status,401);
+ assert.equal((await post({...body,query:{...body.query,hs:"bad"}})).status,400);
+ assert.equal((await post(body)).status,201);
+ assert.equal((await post(body)).status,409);
+ let calls=0;
+ const options={now:new Date("2026-12-22T00:00:00Z"),transport:async(url)=>{
+ calls++;const p=new URL(url).searchParams;const year=Number(p.get("period"));
+ return new Response(JSON.stringify({data:[{period:String(year),reporterCode:842,partnerCode:0,cmdCode:"0901",flowCode:"M",primaryValue:year===2023?100:150,netWgt:25,isReported:true}]}));
+ }};
+ assert.equal((await tick(env,options)).state,"STOP");assert.equal(calls,0);
+ db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('comtrade','2026-12-22',2)");
+ assert.equal((await tick(env,options)).state,"trade_report_ready");
+ const res=await worker.fetch(new Request("https://example.invalid/api/tasks/market",{headers:{Authorization:"Bearer "+token}}),env);
+ const result=await res.json();
+ assert.equal(res.status,200);assert.equal(result.report.analysis.growthPercent,50);assert.equal(result.report.outreachAllowed,false);
+ assert.equal(calls,2);assert.equal(db.prepare("SELECT remaining FROM quota WHERE provider='comtrade'").get().remaining,0);
+ await tick(env,options);assert.equal(calls,2);
+ }finally{db.close();}
+});

@@ -17,6 +17,15 @@ async function request(create,trade=false,discovery=false){
  const data=await response.json();
  if(current!==generation)return;
  el("status").textContent=response.ok?(create?"任务已保存，等待研究":"查询完成"):"请求未成功："+response.status;
+ const report=data.report;
+ if(response.ok&&!create&&report){
+ const lines=[];
+ if(Array.isArray(report.registryResults))lines.push("法人登记查询："+report.registryResults.length+"项");
+ if(Array.isArray(report.profileResults))lines.push("经营资料查询："+report.profileResults.length+"项");
+ if(Array.isArray(report.businessPages))lines.push("网页证据查询："+report.businessPages.length+"项");
+ if(report.outreachAllowed===false)lines.push("尚未核实交易资格，未发送商务联系");
+ if(lines.length)el("status").textContent="查询完成｜"+lines.join("｜");
+ }
  el("result").textContent=JSON.stringify(data,null,2);
  }catch{if(current!==generation)return;el("status").textContent="请求结果不确定，请查询任务编号，不自动重试。";}
  finally{busy=false;}

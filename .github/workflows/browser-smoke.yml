@@ -2,7 +2,7 @@ name: Actual Chromium research console acceptance
 on:
   push:
     branches: [cloudflare-worker]
-    paths: ['.github/workflows/browser-smoke.yml']
+    paths: ['.github/workflows/browser-smoke.yml', 'cloudflare/research-ui.mjs', 'cloudflare/task-api.mjs']
 permissions:
   contents: read
 jobs:

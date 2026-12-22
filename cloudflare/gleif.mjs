@@ -15,7 +15,7 @@ export async function lookupLegalEntity(name,{transport=globalThis.fetch,signal=
  const records=rows.slice(0,5).flatMap(r=>{
  const a=r?.attributes,e=a?.entity;
  if(typeof e?.legalName?.name!=="string"||(lei?a.lei!==lei:normalize(e.legalName.name)!==normalize(name))||!/^[A-Z0-9]{20}$/.test(a.lei||""))return [];
- return [{lei:a.lei,name:e.legalName.name,country:e.legalAddress?.country||null,entityStatus:e.status||null,registrationStatus:a.registration?.status||null,source:"https://api.gleif.org/api/v1/lei-records/"+a.lei,identityVerified:false,outreachAllowed:false}];
+ return [{lei:a.lei,name:e.legalName.name,country:e.legalAddress?.country||null,city:e.legalAddress?.city||null,legalJurisdiction:e.legalJurisdiction||null,registrationAuthority:e.registeredAt?.id||null,registrationNumber:e.registeredAs||null,entityStatus:e.status||null,registrationStatus:a.registration?.status||null,source:"https://api.gleif.org/api/v1/lei-records/"+a.lei,identityVerified:false,outreachAllowed:false}];
  });
  return {state:"received",records};
  }catch{return {state:"HOLD",records:[]};}

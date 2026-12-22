@@ -1,3 +1,4 @@
+import {researchUI} from "./research-ui.mjs";
 import {taskApi} from "./task-api.mjs";
 import {tick} from "./tick.mjs";
 export default {
@@ -15,6 +16,7 @@ export default {
    }catch{}
    return Response.json({databaseReady:ready},{status:ready?200:503,headers:{"Cache-Control":"no-store"}});
   }
+  if(request.method==="GET"){const ui=researchUI(url.pathname);if(ui)return ui;}
   if(url.pathname==="/api/tasks"||url.pathname.startsWith("/api/tasks/"))return taskApi(request,env);
   return new Response("Not found",{status:404});
  }

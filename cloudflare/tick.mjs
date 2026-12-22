@@ -1,3 +1,4 @@
+import {verifyRegistry} from "./registry-queue.mjs";
 import {persistReport} from "./report.mjs";
 import {verifyQueue} from "./source-queue.mjs";
 import {persistPriority} from "./lead-priority.mjs";
@@ -26,6 +27,10 @@ export async function tick(env,{transport=globalThis.fetch,signal=AbortSignal.ti
    const source=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='lead_review_pending' AND json_extract(body,'$.priorityPrepared')=1 AND json_extract(body,'$.sourceAttempt') IS NULL ORDER BY id LIMIT 1").first();
    if(source)return verifyQueue(openStore(env.DB),source.id,{allowedUrls,transport,signal,stopped:()=>gate.stopped()});
   }
+ }
+ if(env.REGISTRY_LOOKUP_ENABLED==="true"){
+  const registry=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='lead_review_pending' AND json_extract(body,'$.priorityPrepared')=1 AND json_extract(body,'$.registryAttempt') IS NULL ORDER BY id LIMIT 1").first();
+  if(registry)return verifyRegistry(openStore(env.DB),registry.id,{transport,signal,stopped:()=>gate.stopped(),reserve:()=>gate.reserve("gleif",now.toISOString().slice(0,10))});
  }
  const report=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='lead_review_pending' AND json_extract(body,'$.priorityPrepared')=1 AND json_extract(body,'$.report') IS NULL AND COALESCE(json_extract(body,'$.sourceAttempt'),'')!='inflight' ORDER BY id LIMIT 1").first();
  if(report)return persistReport(openStore(env.DB),report.id);

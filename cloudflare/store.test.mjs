@@ -101,6 +101,9 @@ test("scheduled tick advances only enabled ready tasks",async()=>{
  assert.equal(saved.dossier.status,"unverified");
  assert.equal(saved.dossier.outreachAllowed,false);
  assert.deepEqual(saved.dossier.verifiedSources,[]);
+ assert.equal((await tick(env,options)).state,"awaiting_source_verification");
+ const dossier=(await store.load("tick")).dossier;
+ assert.equal(dossier.answers.length,2);assert.equal(dossier.status,"unverified");assert.equal(dossier.outreachAllowed,false);
  assert.equal((await tick(env,options)).state,"idle");assert.equal(calls,2);
  }finally{db.close();}
 });
@@ -108,4 +111,15 @@ test("scheduled tick advances only enabled ready tasks",async()=>{
 test("dossier rejects single-provider evidence",async()=>{
  const {prepareDossier}=await import("./dossier.mjs");
  assert.equal(prepareDossier({records:[{provider:"same",region:"china",answer:"a"},{provider:"same",region:"international",answer:"b"}]}),null);
+});
+
+test("dossier refuses same provider and never treats candidate links as verified",async()=>{
+ const {prepareDossier}=await import("./dossier.mjs");
+ const a={provider:"a",region:"china",answer:"synthetic",sources:["https://example.invalid","javascript:bad"]};
+ const b={...a,region:"international"};
+ assert.equal(prepareDossier({prompt:"test",records:[a,b]}),null);
+ const d=prepareDossier({prompt:"test",records:[a,{...b,provider:"b"}]});
+ assert.deepEqual(d.candidateSources,["https://example.invalid"]);
+ assert.deepEqual(d.verifiedSources,[]);
+ assert.equal(d.outreachAllowed,false);
 });

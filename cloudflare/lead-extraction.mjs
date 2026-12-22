@@ -18,7 +18,7 @@ export async function processLeadExtraction(store,id){
  const task=await store.load(id);
  if(task?.state!=="awaiting_source_verification"||task.leadExtractionAttempted||!task.dossier)return {state:"HOLD"};
  const leadReview=mergeCandidates(buildLeadReview(task.dossier,extractLeads(task.dossier),[]));
- const state=leadReview.length?"lead_review_pending":"awaiting_source_verification";
+ const state="lead_review_pending";
  if(!await store.compareAndSet(id,task.revision,{state,leadExtractionAttempted:true,leadReview}))return {state:"HOLD"};
  return {state,count:leadReview.length};
 }

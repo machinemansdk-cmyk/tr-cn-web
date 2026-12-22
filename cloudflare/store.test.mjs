@@ -506,3 +506,13 @@ test("profile enrichment persists independent public evidence, pauses on quota a
  await tick(env,options);assert.equal(calls,2);
  }finally{db.close();}
 });
+
+test("business evidence plan deduplicates regional pages per legal entity and rejects unsafe candidates",async()=>{
+ const {businessEvidencePlan}=await import("./business-evidence.mjs");
+ const report={profileResults:[{lei:"12345678901234567890",result:{profiles:[{source:"https://www.wikidata.org/wiki/Q123",industries:["Aluminium"],websites:["https://example.com/tr","https://example.com/en","https://example.com/","http://example.com","https://user:pass@example.com","https://127.0.0.1/","https://host.internal/","https://example.com:8443/"]}]}},{lei:"12345678901234567891",result:{profiles:[{source:"https://www.wikidata.org/wiki/Q124",websites:["https://example.com/"]}]}}]};
+ const plan=businessEvidencePlan(report);
+ assert.equal(plan.length,2);assert.equal(plan[0].website,"https://example.com/");
+ assert.equal(plan[0].profileSource,"https://www.wikidata.org/wiki/Q123");
+ assert.deepEqual(plan[0].industries,["Aluminium"]);
+ assert.ok(plan.every(p=>p.identityVerified===false&&p.tradeRoleVerified===false&&p.outreachAllowed===false));
+});

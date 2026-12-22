@@ -1,0 +1,42 @@
+name: Public trade market live acceptance
+on:
+  push:
+    branches: [cloudflare-worker]
+    paths:
+      - '.github/workflows/trade-market-live.yml'
+      - 'cloudflare/trade-market.mjs'
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate bounds and execute one public aggregate query
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {lookupTrade} from './cloudflare/trade-market.mjs';
+          let calls=0;
+          const transport=async(url,options)=>{
+            calls++;
+            assert.equal(new URL(url).hostname,'comtradeapi.un.org');
+            const response=await fetch(url,options);
+            console.log('HTTP status:',response.status);
+            return response;
+          };
+          const query={year:2023,reporter:276,partner:840,hs:'0901',flow:'X'};
+          assert.equal((await lookupTrade({...query,hs:'invalid'},{transport})).state,'HOLD');
+          assert.equal(calls,0);
+          const result=await lookupTrade(query,{transport});
+          console.log(JSON.stringify({calls,...result}));
+          assert.equal(calls,1);
+          assert.equal(result.state,'received');
+          assert.ok(result.records.length>0,'No matching public trade data');
+          assert.equal(result.companyLevel,false);
+          assert.equal(result.outreachAllowed,false);
+          JS

@@ -1,3 +1,4 @@
+import {advanceTradeMirror} from "./trade-mirror-task.mjs";
 import {advanceBusinessPage} from "./business-page-queue.mjs";
 import {advanceProfile} from "./profile-queue.mjs";
 import {runDiscoveryTask} from "./discovery-task.mjs";
@@ -41,6 +42,10 @@ export async function tick(env,{transport=globalThis.fetch,signal=AbortSignal.ti
  if(env.TRADE_LOOKUP_ENABLED==="true"){
   const trade=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='trade_ready' AND COALESCE(json_extract(body,'$.tradeNotBefore'),0)<=? ORDER BY id LIMIT 1").bind(now.getTime()).first();
   if(trade)return runTradeTask(openStore(env.DB),trade.id,{transport,signal,stopped:()=>gate.stopped(),now:now.getTime(),reserve:()=>gate.reserve("comtrade",now.toISOString().slice(0,10))});
+ }
+ if(env.TRADE_MIRROR_ENABLED==="true"){
+  const mirror=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='trade_report_ready' AND json_extract(body,'$.tradeQuery.partner')>0 AND COALESCE(json_extract(body,'$.mirrorAttempt'),'') NOT IN ('inflight','finished') AND EXISTS (SELECT 1 FROM quota WHERE provider='comtrade' AND period=? AND remaining>0) ORDER BY id LIMIT 1").bind(now.toISOString().slice(0,10)).first();
+  if(mirror)return advanceTradeMirror(openStore(env.DB),mirror.id,{transport,signal,stopped:()=>gate.stopped(),reserve:()=>gate.reserve("comtrade",now.toISOString().slice(0,10))});
  }
  if(env.COMPANY_DISCOVERY_ENABLED==="true"){
   const discovery=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state') IN ('discovery_ready','discovery_registry_ready') AND EXISTS (SELECT 1 FROM quota WHERE provider='gleif' AND period=? AND remaining>0) ORDER BY id LIMIT 1").bind(now.toISOString().slice(0,10)).first();

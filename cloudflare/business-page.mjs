@@ -7,6 +7,7 @@ export function extractBusinessPage(snapshot){
  const plain=s=>s.replace(/<[^>]*>/g," ").replace(/&amp;/gi,"&").replace(/&nbsp;/gi," ").replace(/\s+/g," ").trim().slice(0,500);
  const title=plain(html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1]||"");
  const headings=[...html.matchAll(/<h[1-3]\b[^>]*>([\s\S]*?)<\/h[1-3]>/gi)].slice(0,40).map(m=>plain(m[1])).filter(Boolean);
+ const productParagraphs=[...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)].slice(0,120).map(m=>plain(m[1])).filter(s=>/aluminium|aluminum|alüminyum|废铝|铝屑|铝灰|铝渣|铝废料/i.test(s)).slice(0,20);
  const links=new Map();
  for(const m of html.matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>([\s\S]*?)<\/a>/gi)){
  const label=plain(m[3]);let u;try{u=new URL((m[1]??m[2]).replace(/&amp;/gi,"&"),base);}catch{continue;}
@@ -16,5 +17,5 @@ export function extractBusinessPage(snapshot){
  u.hash="";u.search="";
  if(!links.has(u.href)&&links.size<20)links.set(u.href,{url:u.href,label});
  }
- return {state:"received",source:base.href,title,headings,links:[...links.values()],authenticityVerified:false,tradeRoleVerified:false,outreachAllowed:false};
+ return {state:"received",source:base.href,title,headings,productParagraphs,links:[...links.values()],authenticityVerified:false,tradeRoleVerified:false,outreachAllowed:false};
 }

@@ -12,7 +12,7 @@ export function buildReport(task){
 }
 export async function persistReport(store,id){
  const task=await store.load(id);
- if(task?.state!=="lead_review_pending"||!task.priorityPrepared||task.report||task.sourceAttempt==="inflight")return {state:"HOLD"};
+ if(task?.state!=="lead_review_pending"||!task.priorityPrepared||task.report||task.sourceAttempt==="inflight"||task.registryAttempt==="inflight")return {state:"HOLD"};
  const report=buildReport(task);
  if(!await store.compareAndSet(id,task.revision,{report}))return {state:"HOLD"};
  return {state:"preliminary_report_ready",count:report.leads.length};

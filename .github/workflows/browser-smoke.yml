@@ -1,0 +1,73 @@
+name: Actual Chromium research console acceptance
+on:
+  push:
+    branches: [cloudflare-worker]
+    paths: ['.github/workflows/browser-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Actual mobile viewport and desktop browser against isolated Worker
+        run: |
+          set -euo pipefail
+          state="$RUNNER_TEMP/browser-db"
+          npx --yes wrangler@4.177.0 d1 execute tr-cn-db --local --config cloudflare/wrangler.toml --persist-to "$state" --file cloudflare/schema.sql
+          npx --yes wrangler@4.177.0 dev --local --config cloudflare/wrangler.toml --persist-to "$state" --ip 127.0.0.1 --port 8787 --var TASK_API_TOKEN:synthetic-local-test-token-not-secret > "$RUNNER_TEMP/browser-worker.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/browser-worker.log"' EXIT
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:8787/health >/dev/null; then break; fi
+            sleep 1
+          done
+          node <<'JS'
+          const assert=require('node:assert/strict');
+          const {chromium}=require(process.env.RUNNER_TEMP+'/browser/node_modules/playwright');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            try{
+              for(const [label,viewport] of [['mobile',{width:390,height:844}],['desktop',{width:1280,height:800}]]){
+                const page=await browser.newPage({viewport});
+                const errors=[];page.on('pageerror',e=>errors.push(e.message));
+                await page.goto('http://127.0.0.1:8787/research');
+                await page.locator('#token').fill('synthetic-local-test-token-not-secret');
+                await page.locator('#id').fill(label+'-discovery');
+                await page.locator('#keyword').fill('Aluminium');
+                const [res]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/tasks/discovery')),page.locator('#discovery').click()]);
+                assert.equal(res.status(),201);
+                await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('任务已保存'));
+                await page.locator('#query').click();
+                await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('discovery_ready'));
+                await page.locator('#id').fill(label+'-trade');
+                await page.locator('#reporter').fill('792');
+                await page.locator('#hs').fill('7602');
+                const [trade]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/tasks/trade')),page.locator('#trade').click()]);
+                assert.equal(trade.status(),201);
+                await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('任务已保存'));
+                await page.locator('#id').fill(label+'-ai');
+                await page.locator('#prompt').fill('Synthetic browser test');
+                const [ai]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/tasks')),page.locator('button[type=submit]').click()]);
+                assert.equal(ai.status(),201);
+                await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('任务已保存'));
+                await page.locator('#clear').click();
+                assert.equal(await page.locator('#token').inputValue(),'');
+                assert.equal(await page.locator('#result').textContent(),'');
+                assert.deepEqual(errors,[]);
+                await page.close();
+                console.log('BROWSER_ACCEPTANCE_PASS',label);
+              }
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS

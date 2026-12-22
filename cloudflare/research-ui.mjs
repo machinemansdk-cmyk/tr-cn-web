@@ -2,26 +2,28 @@ const html=`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="
 const css=`*{box-sizing:border-box}body{font:16px system-ui,sans-serif;background:#f3f5f8;color:#182432;margin:0}main{max-width:760px;margin:auto;padding:24px}form{display:grid;gap:12px}label{display:grid;gap:6px}input,textarea,button,select{font:inherit;padding:12px;border:1px solid #8793a0;border-radius:8px}button{background:#fff;color:#182432}button[type=submit]{background:#173e66;color:white}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:16px;border-radius:8px}`;
 const js=`"use strict";
 const el=id=>document.getElementById(id);
-let busy=false;
+let busy=false,generation=0;
 async function request(create,trade=false){
  if(busy)return;
  if(!el("task").reportValidity())return;
  if(create&&!trade&&!el("prompt").value.trim()){el("status").textContent="请输入研究目标";return;}
  if(trade&&(!el("reporter").value||!el("year").value||!el("partner").value||!/^\\d{4}(\\d{2})?$/.test(el("hs").value))){el("status").textContent="请填写有效贸易参数";return;}
+ const current=++generation;
  busy=true;el("result").textContent="";el("status").textContent="正在请求";
  try{
  const id=el("id").value;
  const response=await fetch(create?(trade?"/api/tasks/trade":"/api/tasks"):"/api/tasks/"+encodeURIComponent(id),{method:create?"POST":"GET",headers:{Authorization:"Bearer "+el("token").value,"Content-Type":"application/json"},body:create?JSON.stringify(trade?{id,query:{year:Number(el("year").value),reporter:Number(el("reporter").value),partner:Number(el("partner").value),hs:el("hs").value,flow:el("flow").value}}:{id,prompt:el("prompt").value}):undefined,cache:"no-store",redirect:"error",credentials:"omit",signal:AbortSignal.timeout(15000)});
  const data=await response.json();
+ if(current!==generation)return;
  el("status").textContent=response.ok?(create?"任务已保存，等待研究":"查询完成"):"请求未成功："+response.status;
  el("result").textContent=JSON.stringify(data,null,2);
- }catch{el("status").textContent="请求结果不确定，请查询任务编号，不自动重试。";}
+ }catch{if(current!==generation)return;el("status").textContent="请求结果不确定，请查询任务编号，不自动重试。";}
  finally{busy=false;}
 }
 el("task").addEventListener("submit",e=>{e.preventDefault();request(true);});
 el("trade").addEventListener("click",()=>request(true,true));
 el("query").addEventListener("click",()=>request(false));
-el("clear").addEventListener("click",()=>{el("token").value="";el("result").textContent="";el("status").textContent="";});
+el("clear").addEventListener("click",()=>{generation++;el("token").value="";el("result").textContent="";el("status").textContent="";});
 `;
 export function researchUI(path){
  const assets={"/research":[html,"text/html"],"/research.css":[css,"text/css"],"/research.js":[js,"application/javascript"]};

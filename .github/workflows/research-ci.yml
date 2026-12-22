@@ -1,0 +1,16 @@
+name: Research core acceptance
+on:
+  push:
+    branches: [web-autonomous-core]
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test server/integration.test.cjs

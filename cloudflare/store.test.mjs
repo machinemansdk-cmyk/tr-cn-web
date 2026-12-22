@@ -580,3 +580,32 @@ test("mirror trade comparison preserves conflicting observed records and rejects
  assert.equal(compareMirror(a,{...b,year:2023}).state,"incomparable");
  assert.equal(compareMirror({...a,valueUSD:0},b).valueRatio,null);
 });
+
+test("mirror scheduler preserves annual research and consumes one quota only",async()=>{
+ const {tick}=await import("./tick.mjs");
+ const db=new DatabaseSync(":memory:");
+ try{
+ db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+ const DB={prepare(sql){return {async first(){return db.prepare(sql).get()||null;},bind(...args){return {async first(){return db.prepare(sql).get(...args)||null;},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}};}};
+ const q={year:2024,reporter:792,partner:156,hs:"7602",flow:"X"};
+ const annual={observations:[{year:2024,records:[{...q,valueUSD:49988,netWeightKg:42150,reported:false}]}],analysis:{state:"received"},outreachAllowed:false};
+ db.prepare("INSERT INTO tasks(id,revision,body) VALUES (?,0,?)").run("mirror",JSON.stringify({state:"trade_report_ready",tradeQuery:q,report:annual}));
+ const env={DB,RESEARCH_ENABLED:"true",TRADE_MIRROR_ENABLED:"true"};
+ let calls=0;
+ const options={now:new Date("2026-12-22T00:00:00Z"),transport:async(url)=>{
+ calls++;const p=new URL(url).searchParams;assert.equal(p.get("reporterCode"),"156");assert.equal(p.get("partnerCode"),"792");assert.equal(p.get("flowCode"),"M");
+ return new Response(JSON.stringify({data:[{period:2024,reporterCode:156,partnerCode:792,cmdCode:"7602",flowCode:"M",primaryValue:631872,netWgt:313210,isReported:false}]}));
+ }};
+ assert.equal((await tick(env,options)).state,"STOP");assert.equal(calls,0);
+ db.exec("UPDATE runtime_control SET stopped=0");
+ await tick(env,options);assert.equal(calls,0);
+ db.exec("INSERT INTO quota VALUES ('comtrade','2026-12-22',1)");
+ assert.equal((await tick(env,options)).state,"mirror_report_ready");
+ const t=await openStore(DB).load("mirror");
+ assert.equal(t.mirrorAttempt,"finished");assert.deepEqual(t.report.observations,annual.observations);assert.deepEqual(t.report.analysis,annual.analysis);
+ assert.equal(t.report.mirror.discrepancy,true);assert.equal(t.report.mirror.valueRatio,631872/49988);
+ assert.equal(t.report.outreachAllowed,false);
+ assert.equal(db.prepare("SELECT remaining FROM quota WHERE provider='comtrade'").get().remaining,0);
+ await tick(env,options);assert.equal(calls,1);
+ }finally{db.close();}
+});

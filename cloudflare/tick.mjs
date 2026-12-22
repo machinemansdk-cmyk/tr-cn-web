@@ -1,3 +1,4 @@
+import {verifyQueue} from "./source-queue.mjs";
 import {persistPriority} from "./lead-priority.mjs";
 import {processLeadExtraction} from "./lead-extraction.mjs";
 import {persistDossier} from "./dossier.mjs";
@@ -18,6 +19,13 @@ export async function tick(env,{transport=globalThis.fetch,signal=AbortSignal.ti
  if(extraction)return processLeadExtraction(openStore(env.DB),extraction.id);
  const priority=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='lead_review_pending' AND COALESCE(json_extract(body,'$.priorityPrepared'),0)=0 ORDER BY id LIMIT 1").first();
  if(priority)return persistPriority(openStore(env.DB),priority.id);
+ if(env.SOURCE_FETCH_ENABLED==="true"){
+  let allowedUrls=[];try{allowedUrls=JSON.parse(env.SOURCE_URL_ALLOWLIST||"[]");}catch{}
+  if(Array.isArray(allowedUrls)&&allowedUrls.length){
+   const source=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='lead_review_pending' AND json_extract(body,'$.priorityPrepared')=1 AND json_extract(body,'$.sourceAttempt') IS NULL ORDER BY id LIMIT 1").first();
+   if(source)return verifyQueue(openStore(env.DB),source.id,{allowedUrls,transport,signal,stopped:()=>gate.stopped()});
+  }
+ }
  let providers;
  try{providers=JSON.parse(env.PROVIDER_CONFIG||"[]");}catch{return {state:"HOLD"};}
  if(!Array.isArray(providers)||!providers.length)return {state:"HOLD"};

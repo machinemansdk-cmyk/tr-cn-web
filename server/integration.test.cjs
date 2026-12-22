@@ -29,3 +29,15 @@ test("SQLite restart, independent research and STOP",async()=>{
  store.close();store=openStore(file);assert.equal((await step()).state,"HOLD");assert.equal(calls,2);
  }finally{if(store)store.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test("private worker entry executes both stages",async()=>{
+ const {execute}=require("./worker.cjs");
+ const store=openStore(":memory:");
+ try{
+ store.create("worker","synthetic");
+ const providers=[["qwen","china"],["gemini","international"]].map(([id,region])=>({id,region,authorized:true,available:true,cost:0,remaining:1,model:"mock",key:"mock",policy:{authorized:true,zeroCostConfirmed:true,hardSpendCapConfirmed:true,remaining:1}}));
+ let calls=0;
+ const result=await execute({store,id:"worker",providers,signal:new AbortController().signal,fetcher:async()=>{calls++;return {ok:true,json:async()=>({choices:[{message:{content:"synthetic"}}]})}}});
+ assert.equal(result.state,"ready_for_synthesis");assert.equal(calls,2);assert.equal(store.load("worker").records.length,2);
+ }finally{store.close();}
+});

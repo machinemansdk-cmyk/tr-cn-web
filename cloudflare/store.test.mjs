@@ -293,7 +293,7 @@ test("end to end task submission, two providers, source review and report retrie
  let ai=0,web=0,registry=0;
  const options={now:new Date("2026-12-22T00:00:00Z"),transport:async(u)=>{if(new URL(u).hostname==="api.gleif.org"){registry++;return new Response(JSON.stringify({data:[{attributes:{lei:"12345678901234567890",entity:{legalName:{name:"Synthetic"},legalAddress:{country:"TR"}}}}]}));}if(u===url){web++;return new Response(quote,{headers:{"content-type":"text/plain"}});}ai++;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({leads:[{company:"Synthetic",role:"supplier",claims:[{url,quote}]}]})}}]})};}};
  assert.equal((await tick(env,options)).state,"STOP");
- db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('qwen','2026-12-22',1),('gemini','2026-12-22',1)");
+ db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('qwen','2026-12-22',1),('gemini','2026-12-22',1),('gleif','2026-12-22',1)");
  for(const expected of ["ready_for_synthesis","awaiting_source_verification","lead_review_pending","verification_queue_ready","source_review_ready","registry_review_ready","preliminary_report_ready","idle"])assert.equal((await tick(env,options)).state,expected);
  const res=await worker.fetch(new Request(api+"/e2e",{headers}),env);
  const result=await res.json();

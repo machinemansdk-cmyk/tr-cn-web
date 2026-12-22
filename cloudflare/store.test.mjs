@@ -91,7 +91,7 @@ test("scheduled tick advances only enabled ready tasks",async()=>{
  const now=new Date("2026-12-22T00:00:00Z");
  let calls=0;const options={now,transport:async()=>{calls++;return {ok:true,json:async()=>({choices:[{message:{content:"synthetic https://example.com/report#section"}}]})};}};
  assert.equal((await tick(env,options)).state,"STOP");
- db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('qwen','2026-12-22',1),('gemini','2026-12-22',1)");
+ db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('qwen','2026-12-22',1),('gemini','2026-12-22',1),('gleif','2026-12-22',1)");
  assert.equal((await tick(env,options)).state,"ready_for_synthesis");
  assert.equal((await store.load("tick")).state,"ready_for_synthesis");
  assert.equal(calls,2);
@@ -286,21 +286,23 @@ test("end to end task submission, two providers, source review and report retrie
  const token="synthetic-test-token-not-a-real-secret";
  const url="https://example.com/report",quote="Synthetic supplier produces aluminium ingots";
  const providers=[["qwen","china"],["gemini","international"]].map(([id,region])=>({id,region,authorized:true,available:true,cost:0,remaining:1,model:"mock",key:"mock",policy:{authorized:true,zeroCostConfirmed:true,hardSpendCapConfirmed:true,remaining:1}}));
- const env={DB,TASK_API_TOKEN:token,RESEARCH_ENABLED:"true",SOURCE_FETCH_ENABLED:"true",SOURCE_URL_ALLOWLIST:JSON.stringify([url]),PROVIDER_CONFIG:JSON.stringify(providers)};
+ const env={DB,TASK_API_TOKEN:token,RESEARCH_ENABLED:"true",SOURCE_FETCH_ENABLED:"true",REGISTRY_LOOKUP_ENABLED:"true",SOURCE_URL_ALLOWLIST:JSON.stringify([url]),PROVIDER_CONFIG:JSON.stringify(providers)};
  const headers={Authorization:"Bearer "+token,"Content-Type":"application/json"};
  const api="https://example.com/api/tasks";
  assert.equal((await worker.fetch(new Request(api,{method:"POST",headers,body:JSON.stringify({id:"e2e",prompt:"synthetic aluminium research"})}),env)).status,201);
- let ai=0,web=0;
- const options={now:new Date("2026-12-22T00:00:00Z"),transport:async(u)=>{if(u===url){web++;return new Response(quote,{headers:{"content-type":"text/plain"}});}ai++;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({leads:[{company:"Synthetic",role:"supplier",claims:[{url,quote}]}]})}}]})};}};
+ let ai=0,web=0,registry=0;
+ const options={now:new Date("2026-12-22T00:00:00Z"),transport:async(u)=>{if(new URL(u).hostname==="api.gleif.org"){registry++;return new Response(JSON.stringify({data:[{attributes:{lei:"12345678901234567890",entity:{legalName:{name:"Synthetic"},legalAddress:{country:"TR"}}}}]}));}if(u===url){web++;return new Response(quote,{headers:{"content-type":"text/plain"}});}ai++;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({leads:[{company:"Synthetic",role:"supplier",claims:[{url,quote}]}]})}}]})};}};
  assert.equal((await tick(env,options)).state,"STOP");
  db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('qwen','2026-12-22',1),('gemini','2026-12-22',1)");
- for(const expected of ["ready_for_synthesis","awaiting_source_verification","lead_review_pending","verification_queue_ready","source_review_ready","preliminary_report_ready","idle"])assert.equal((await tick(env,options)).state,expected);
+ for(const expected of ["ready_for_synthesis","awaiting_source_verification","lead_review_pending","verification_queue_ready","source_review_ready","registry_review_ready","preliminary_report_ready","idle"])assert.equal((await tick(env,options)).state,expected);
  const res=await worker.fetch(new Request(api+"/e2e",{headers}),env);
  const result=await res.json();
  assert.equal(res.status,200);assert.equal(result.report.leads.length,1);
  assert.equal(result.report.leads[0].matchedQuotes,2);
  assert.equal(result.report.verifiedBusinessCount,0);assert.equal(result.report.outreachAllowed,false);
- assert.equal(ai,2);assert.equal(web,1);
+ assert.equal(ai,2);assert.equal(web,1);assert.equal(registry,1);
+ assert.equal(result.report.registryResults[0].records[0].identityVerified,false);
+ assert.equal(db.prepare("SELECT remaining FROM quota WHERE provider=\x27gleif\x27").get().remaining,0);
  }finally{db.close();}
 });
 
@@ -324,4 +326,17 @@ test("public registry lookup matches exact names without authorizing outreach",a
  return new Response(JSON.stringify({data:[{attributes:{lei:"12345678901234567890",entity:{legalName:{name:"Synthetic Ltd"},legalAddress:{country:"TR"}}}},{attributes:{lei:"12345678901234567891",entity:{legalName:{name:"Different Ltd"}}}}]}));
  }});
  assert.equal(result.state,"received");assert.equal(result.records.length,1);assert.equal(result.records[0].identityVerified,false);assert.equal(result.records[0].outreachAllowed,false);
+});
+
+test("registry queue cannot dispatch without STOP clearance and quota",async()=>{
+ const {verifyRegistry}=await import("./registry-queue.mjs");
+ let task={revision:0,state:"lead_review_pending",priorityPrepared:true,verificationQueue:[{company:"Synthetic"}],report:{old:true}};
+ const store={load:async()=>task,compareAndSet:async(id,rev,patch)=>{if(rev!==task.revision)return false;task={...task,...patch,revision:rev+1};return true;}};
+ let calls=0;
+ const transport=async()=>{calls++;return new Response('{"data":[]}');};
+ assert.equal((await verifyRegistry(store,"test",{transport})).state,"HOLD");
+ assert.equal((await verifyRegistry(store,"test",{transport,stopped:async()=>false})).state,"registry_review_ready");
+ assert.equal(calls,0);assert.equal(task.report,null);
+ assert.equal((await verifyRegistry(store,"test",{transport,stopped:async()=>false,reserve:async()=>true})).state,"HOLD");
+ assert.equal(calls,0);
 });

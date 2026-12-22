@@ -1,0 +1,40 @@
+name: Actual public aluminium recycling product evidence
+on:
+  push:
+    branches: [cloudflare-worker]
+    paths: ['.github/workflows/product-live.yml']
+permissions:
+  contents: read
+jobs:
+  product:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: One bounded public business page and offline product screening
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {fetchSnapshot} from './cloudflare/source-fetch.mjs';
+          import {extractBusinessPage} from './cloudflare/business-page.mjs';
+          import {screenProducts} from './cloudflare/product-match.mjs';
+          const url='https://www.simsmm.com/';
+          let calls=0;
+          const transport=async(u,o)=>{
+            assert.equal(u,url);calls++;
+            const r=await fetch(u,o);console.log('HTTP',r.status);return r;
+          };
+          const fetched=await fetchSnapshot(url,{allowedUrls:[url],transport});
+          assert.equal(calls,1);
+          console.log('FETCH_STATE',fetched.state);
+          assert.equal(fetched.state,'received');
+          const page=extractBusinessPage(fetched.snapshot);
+          assert.equal(page.state,'received');
+          const result=screenProducts({businessPages:[{lei:null,result:page}]});
+          console.log('PUBLIC_PRODUCT_EVIDENCE',JSON.stringify({title:page.title,source:page.source,screening:result}));
+          assert.equal(result.supplierVerified,false);
+          assert.equal(result.outreachAllowed,false);
+          JS

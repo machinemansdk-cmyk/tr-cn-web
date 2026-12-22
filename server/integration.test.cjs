@@ -41,3 +41,13 @@ test("private worker entry executes both stages",async()=>{
  assert.equal(result.state,"ready_for_synthesis");assert.equal(calls,2);assert.equal(store.load("worker").records.length,2);
  }finally{store.close();}
 });
+
+test("research prompt preserves task and requests evidence without outreach",()=>{
+ const {researchPrompt}=require("./research-runner.cjs");
+ const task='Find aluminium buyers "with quotes"';
+ const p=JSON.parse(researchPrompt(task));
+ assert.equal(p.task,task);
+ assert.equal(p.outputContract.leads[0].claims[0].url,"Actual HTTPS source URL");
+ assert.ok(p.rules.includes("Return leads: [] if evidence is unavailable."));
+ assert.ok(p.rules.includes("Do not contact anyone or take external actions."));
+});

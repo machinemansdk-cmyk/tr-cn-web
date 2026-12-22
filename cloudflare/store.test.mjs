@@ -59,3 +59,22 @@ test("persistent STOP and atomic quota reservation",async()=>{
  assert.equal(await control({prepare(){throw Error("offline");}}).stopped(),true);
  }finally{db.close();}
 });
+
+test("AI transport cannot exceed durable quota",async()=>{
+ const {guardedRequest}=await import("./guarded-ai.mjs");
+ const db=new DatabaseSync(":memory:");
+ try{
+ db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+ const binding={prepare(sql){return {async first(){return db.prepare(sql).get()||null;},bind(...args){return {async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}};}};
+ db.exec("INSERT INTO quota VALUES ('qwen','test',1)");
+ let calls=0;
+ const request=guardedRequest(binding,"test",async()=>{calls++;return {ok:true,json:async()=>({choices:[{message:{content:"mock"}}]})};});
+ const args={provider:"qwen",model:"mock",prompt:"mock",key:"mock",signal:new AbortController().signal,policy:{authorized:true,zeroCostConfirmed:true,hardSpendCapConfirmed:true,remaining:1}};
+ assert.equal((await request(args)).state,"HOLD");assert.equal(calls,0);
+ db.exec("UPDATE runtime_control SET stopped=0 WHERE id=1");
+ assert.equal((await request({...args,policy:{...args.policy,authorized:false}})).state,"HOLD");
+ const results=await Promise.all([request(args),request(args)]);
+ assert.equal(results.filter(x=>x.state==="received").length,1);assert.equal(calls,1);
+ assert.equal((await request(args)).state,"HOLD");assert.equal(calls,1);
+ }finally{db.close();}
+});

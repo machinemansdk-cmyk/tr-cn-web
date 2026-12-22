@@ -31,10 +31,15 @@ jobs:
           const res=await worker.fetch(new Request('https://example.invalid/api/tasks/trade',{method:'POST',headers,body:JSON.stringify({id:'public-sample',query:{year:2024,reporter:842,partner:0,hs:'0901',flow:'M'}})}),env);
           assert.equal(res.status,201);
           const now=new Date();let calls=0;
-          const options={now,signal:AbortSignal.timeout(45000),transport:async(url,opts)=>{calls++;assert.equal(new URL(url).hostname,'comtradeapi.un.org');return fetch(url,opts);}};
+          const options={now,signal:AbortSignal.timeout(150000),transport:async(url,opts)=>{calls++;assert.equal(new URL(url).hostname,'comtradeapi.un.org');const response=await fetch(url,opts);console.log('HTTP',response.status,'Retry-After',response.headers.get('Retry-After'));return response;}};
           assert.equal((await tick(env,options)).state,'STOP');assert.equal(calls,0);
           db.exec('UPDATE runtime_control SET stopped=0');
           db.prepare('INSERT INTO quota VALUES (?,?,2)').run('comtrade',now.toISOString().slice(0,10));
+          assert.equal((await tick(env,options)).state,'trade_waiting');
+          assert.equal(calls,1);
+          await tick(env,options);assert.equal(calls,1);
+          await new Promise(resolve=>setTimeout(resolve,61000));
+          options.now=new Date();
           assert.equal((await tick(env,options)).state,'trade_report_ready');
           const result=await (await worker.fetch(new Request('https://example.invalid/api/tasks/public-sample',{headers}),env)).json();
           console.log(JSON.stringify({calls,report:result.report}));

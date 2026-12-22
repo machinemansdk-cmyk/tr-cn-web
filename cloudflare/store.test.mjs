@@ -128,3 +128,20 @@ test("candidate extraction is bounded and never fetches URLs",async()=>{
  assert.deepEqual(mod.candidateSources("https://example.com/a#x https://example.com/a#y https://127.0.0.1/x https://u:p@example.com/ https://host.local/x http://example.com"),["https://example.com/a"]);
  assert.equal(mod.candidateSources(Array.from({length:40},(_,i)=>"https://example.com/"+i).join(" ")).length,32);
 });
+
+test("citation review distinguishes text matches from verified claims",async()=>{
+ const {reviewCitations}=await import("./citation-review.mjs");
+ const url="https://example.com/report";
+ const quote="Synthetic supplier produces aluminium ingots";
+ const dossier={candidateSources:[url]};
+ const claim={url,quote};
+ const snapshot={url,text:"Report: "+quote+"."};
+ const result=reviewCitations(dossier,[claim],[snapshot])[0];
+ assert.equal(result.status,"text_match");
+ assert.equal(result.authenticityVerified,false);
+ assert.equal(result.claimVerified,false);
+ assert.equal(reviewCitations(dossier,[claim],[])[0].status,"missing_snapshot");
+ assert.equal(reviewCitations(dossier,[claim],[{url,text:"different"}])[0].status,"text_mismatch");
+ assert.equal(reviewCitations(dossier,[claim],[snapshot,snapshot])[0].status,"ambiguous_snapshot");
+ assert.equal(reviewCitations(dossier,[{...claim,url:"https://other.example"}],[snapshot])[0].status,"not_in_dossier");
+});

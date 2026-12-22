@@ -1,0 +1,51 @@
+name: Actual local Cloudflare runtime acceptance
+on:
+  push:
+    branches: [cloudflare-worker]
+    paths:
+      - '.github/workflows/worker-runtime-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Initialize isolated local D1 and run actual workerd HTTP tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          state="$RUNNER_TEMP/trcn-local-state"
+          npx --yes wrangler@4.177.0 d1 execute tr-cn-db --local --config cloudflare/wrangler.toml --persist-to "$state" --file cloudflare/schema.sql
+          npx --yes wrangler@4.177.0 dev --local --config cloudflare/wrangler.toml --persist-to "$state" --ip 127.0.0.1 --port 8787 --var TASK_API_TOKEN:synthetic-local-test-token-not-secret > "$RUNNER_TEMP/workerd.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat "$RUNNER_TEMP/workerd.log"' EXIT
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:8787/health >/dev/null; then break; fi
+            sleep 1
+          done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const root='http://127.0.0.1:8787';
+          const headers={Authorization:'Bearer synthetic-local-test-token-not-secret','Content-Type':'application/json'};
+          const health=await fetch(root+'/health/db');
+          assert.equal(health.status,200);
+          assert.deepEqual(await health.json(),{databaseReady:true});
+          assert.equal((await fetch(root+'/research')).status,200);
+          assert.equal((await fetch(root+'/research.js')).status,200);
+          assert.equal((await fetch(root+'/api/tasks/local-test')).status,401);
+          const post=()=>fetch(root+'/api/tasks',{method:'POST',headers,body:JSON.stringify({id:'local-test',prompt:'Synthetic runtime test only'})});
+          assert.equal((await post()).status,201);
+          assert.equal((await post()).status,409);
+          const result=await fetch(root+'/api/tasks/local-test',{headers});
+          assert.equal(result.status,200);
+          assert.equal((await result.json()).state,'ready');
+          assert.equal((await (await fetch(root+'/health')).json()).researchEnabled,false);
+          console.log('LOCAL_WORKER_D1_HTTP_ACCEPTANCE_PASS');
+          JS

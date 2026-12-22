@@ -1,0 +1,45 @@
+name: Live trade task acceptance
+on:
+  push:
+    branches: [cloudflare-worker]
+    paths: ['.github/workflows/trade-task-live.yml']
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Execute two public queries through actual task API and scheduler
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {DatabaseSync} from 'node:sqlite';
+          import {readFileSync} from 'node:fs';
+          import worker from './cloudflare/worker.mjs';
+          import {tick} from './cloudflare/tick.mjs';
+          const db=new DatabaseSync(':memory:');
+          db.exec(readFileSync('./cloudflare/schema.sql','utf8'));
+          const DB={prepare(sql){return {async first(){return db.prepare(sql).get()||null;},bind(...args){return {async first(){return db.prepare(sql).get(...args)||null;},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}};}};
+          const token='synthetic-live-test-not-a-real-secret';
+          const env={DB,TASK_API_TOKEN:token,RESEARCH_ENABLED:'true',TRADE_LOOKUP_ENABLED:'true'};
+          const headers={Authorization:'Bearer '+token,'Content-Type':'application/json'};
+          const res=await worker.fetch(new Request('https://example.invalid/api/tasks/trade',{method:'POST',headers,body:JSON.stringify({id:'public-sample',query:{year:2024,reporter:842,partner:0,hs:'0901',flow:'M'}})}),env);
+          assert.equal(res.status,201);
+          const now=new Date();let calls=0;
+          const options={now,signal:AbortSignal.timeout(45000),transport:async(url,opts)=>{calls++;assert.equal(new URL(url).hostname,'comtradeapi.un.org');return fetch(url,opts);}};
+          assert.equal((await tick(env,options)).state,'STOP');assert.equal(calls,0);
+          db.exec('UPDATE runtime_control SET stopped=0');
+          db.prepare('INSERT INTO quota VALUES (?,?,2)').run('comtrade',now.toISOString().slice(0,10));
+          assert.equal((await tick(env,options)).state,'trade_report_ready');
+          const result=await (await worker.fetch(new Request('https://example.invalid/api/tasks/public-sample',{headers}),env)).json();
+          console.log(JSON.stringify({calls,report:result.report}));
+          assert.equal(calls,2);assert.equal(result.report.status,'aggregate_market_comparison');assert.equal(result.report.outreachAllowed,false);
+          assert.equal(db.prepare('SELECT remaining FROM quota').get().remaining,0);
+          await tick(env,options);assert.equal(calls,2);
+          db.close();
+          JS

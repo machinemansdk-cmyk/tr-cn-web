@@ -103,8 +103,11 @@ test("scheduled tick advances only enabled ready tasks",async()=>{
  assert.deepEqual(saved.dossier.verifiedSources,[]);
  assert.deepEqual(saved.dossier.candidateSources,["https://example.com/report"]);
  assert.equal(saved.state,"awaiting_source_verification");
- assert.equal((await tick(env,options)).state,"awaiting_source_verification");
+ assert.equal((await tick(env,options)).state,"lead_review_pending");
  assert.equal((await store.load("tick")).leadExtractionAttempted,true);
+ assert.equal((await tick(env,options)).state,"verification_queue_ready");
+ assert.equal((await tick(env,options)).state,"preliminary_report_ready");
+ assert.deepEqual((await store.load("tick")).report.leads,[]);
  assert.equal((await tick(env,options)).state,"idle");assert.equal(calls,2);
  }finally{db.close();}
 });
@@ -213,12 +216,13 @@ test("source retrieval blocks unapproved URLs and bounds response bodies",async(
 test("source queue persists intent and matches evidence without verifying identity",async()=>{
  const {verifyQueue}=await import("./source-queue.mjs");
  const url="https://example.com/report",quote="Synthetic supplier produces aluminium ingots";
- let task={revision:1,state:"lead_review_pending",priorityPrepared:true,verificationQueue:[{sourceCandidates:[url]}],leadReview:[{company:"Synthetic",role:"supplier",observations:[{provider:"qwen",region:"china",claims:[{claim:{url,quote}}]}]}]};
+ let task={revision:1,state:"lead_review_pending",priorityPrepared:true,report:{sourceAttempt:"not_run"},verificationQueue:[{sourceCandidates:[url]}],leadReview:[{company:"Synthetic",role:"supplier",observations:[{provider:"qwen",region:"china",claims:[{claim:{url,quote}}]}]}]};
  const store={load:async()=>task,compareAndSet:async(id,rev,patch)=>{if(rev!==task.revision)return false;task={...task,...patch,revision:rev+1};return true;}};
  let calls=0;
  const options={allowedUrls:[url],stopped:async()=>false,transport:async()=>{calls++;assert.equal(task.sourceAttempt,"inflight");return new Response(quote,{headers:{"content-type":"text/plain"}});}};
  assert.equal((await verifyQueue(store,"test",{...options,stopped:async()=>true})).state,"HOLD");assert.equal(calls,0);
  assert.equal((await verifyQueue(store,"test",options)).state,"source_review_ready");
+ assert.equal(task.report,null);
  assert.equal(task.sourceReview[0].observations[0].claims[0].result.status,"text_match");
  assert.equal(task.sourceReview[0].outreachAllowed,false);
  assert.equal((await verifyQueue(store,"test",options)).state,"HOLD");assert.equal(calls,1);

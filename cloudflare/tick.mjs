@@ -1,3 +1,4 @@
+import {processLeadExtraction} from "./lead-extraction.mjs";
 import {persistDossier} from "./dossier.mjs";
 import {openStore} from "./d1-store.mjs";
 import {control} from "./control.mjs";
@@ -12,6 +13,8 @@ export async function tick(env,{transport=globalThis.fetch,signal=AbortSignal.ti
  if(await gate.stopped()||signal.aborted)return {state:"STOP"};
  const pending=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='ready_for_synthesis' ORDER BY id LIMIT 1").first();
  if(pending)return persistDossier(openStore(env.DB),pending.id);
+ const extraction=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='awaiting_source_verification' AND COALESCE(json_extract(body,'$.leadExtractionAttempted'),0)=0 ORDER BY id LIMIT 1").first();
+ if(extraction)return processLeadExtraction(openStore(env.DB),extraction.id);
  let providers;
  try{providers=JSON.parse(env.PROVIDER_CONFIG||"[]");}catch{return {state:"HOLD"};}
  if(!Array.isArray(providers)||!providers.length)return {state:"HOLD"};

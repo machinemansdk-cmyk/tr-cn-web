@@ -24,15 +24,15 @@ export async function tick(env,{transport=globalThis.fetch,signal=AbortSignal.ti
  if(env.SOURCE_FETCH_ENABLED==="true"){
   let allowedUrls=[];try{allowedUrls=JSON.parse(env.SOURCE_URL_ALLOWLIST||"[]");}catch{}
   if(Array.isArray(allowedUrls)&&allowedUrls.length){
-   const source=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='lead_review_pending' AND json_extract(body,'$.priorityPrepared')=1 AND json_extract(body,'$.sourceAttempt') IS NULL ORDER BY id LIMIT 1").first();
+   const source=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='lead_review_pending' AND json_extract(body,'$.priorityPrepared')=1 AND json_extract(body,'$.sourceAttempt') IS NULL AND COALESCE(json_extract(body,'$.registryAttempt'),'')!='inflight' ORDER BY id LIMIT 1").first();
    if(source)return verifyQueue(openStore(env.DB),source.id,{allowedUrls,transport,signal,stopped:()=>gate.stopped()});
   }
  }
  if(env.REGISTRY_LOOKUP_ENABLED==="true"){
-  const registry=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='lead_review_pending' AND json_extract(body,'$.priorityPrepared')=1 AND json_extract(body,'$.registryAttempt') IS NULL ORDER BY id LIMIT 1").first();
+  const registry=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='lead_review_pending' AND json_extract(body,'$.priorityPrepared')=1 AND json_extract(body,'$.registryAttempt') IS NULL AND COALESCE(json_extract(body,'$.sourceAttempt'),'')!='inflight' ORDER BY id LIMIT 1").first();
   if(registry)return verifyRegistry(openStore(env.DB),registry.id,{transport,signal,stopped:()=>gate.stopped(),reserve:()=>gate.reserve("gleif",now.toISOString().slice(0,10))});
  }
- const report=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='lead_review_pending' AND json_extract(body,'$.priorityPrepared')=1 AND json_extract(body,'$.report') IS NULL AND COALESCE(json_extract(body,'$.sourceAttempt'),'')!='inflight' ORDER BY id LIMIT 1").first();
+ const report=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='lead_review_pending' AND json_extract(body,'$.priorityPrepared')=1 AND json_extract(body,'$.report') IS NULL AND COALESCE(json_extract(body,'$.sourceAttempt'),'')!='inflight' AND COALESCE(json_extract(body,'$.registryAttempt'),'')!='inflight' ORDER BY id LIMIT 1").first();
  if(report)return persistReport(openStore(env.DB),report.id);
  let providers;
  try{providers=JSON.parse(env.PROVIDER_CONFIG||"[]");}catch{return {state:"HOLD"};}

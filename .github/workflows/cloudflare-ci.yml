@@ -14,3 +14,19 @@ jobs:
         with:
           node-version: '22'
       - run: node --test cloudflare/store.test.mjs server/integration.test.cjs
+      - name: Build actual Worker bundle without deployment
+        run: npx --yes wrangler@4.177.0 deploy --dry-run --config cloudflare/wrangler.toml --outdir "$RUNNER_TEMP/trcn-worker"
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+      - name: Record source and bundle integrity
+        run: |
+          git rev-parse HEAD > "$RUNNER_TEMP/trcn-worker/SOURCE-COMMIT.txt"
+          cd "$RUNNER_TEMP/trcn-worker"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TR-CN-Web-Worker-candidate
+          path: ${{ runner.temp }}/trcn-worker/
+          retention-days: 7
+          if-no-files-found: error

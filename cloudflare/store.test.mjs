@@ -316,3 +316,12 @@ test("report retains unverified provider findings and claims even without source
  assert.equal(report.leads[0].matchedQuotes,0);
  assert.equal(report.outreachAllowed,false);
 });
+
+test("public registry lookup matches exact names without authorizing outreach",async()=>{
+ const {lookupLegalEntity}=await import("./gleif.mjs");
+ const result=await lookupLegalEntity("Synthetic Ltd",{transport:async(url,options)=>{
+ assert.equal(new URL(url).hostname,"api.gleif.org");assert.equal(options.redirect,"error");
+ return new Response(JSON.stringify({data:[{attributes:{lei:"12345678901234567890",entity:{legalName:{name:"Synthetic Ltd"},legalAddress:{country:"TR"}}}},{attributes:{lei:"12345678901234567891",entity:{legalName:{name:"Different Ltd"}}}}]}));
+ }});
+ assert.equal(result.state,"received");assert.equal(result.records.length,1);assert.equal(result.records[0].identityVerified,false);assert.equal(result.records[0].outreachAllowed,false);
+});

@@ -516,3 +516,14 @@ test("business evidence plan deduplicates regional pages per legal entity and re
  assert.deepEqual(plan[0].industries,["Aluminium"]);
  assert.ok(plan.every(p=>p.identityVerified===false&&p.tradeRoleVerified===false&&p.outreachAllowed===false));
 });
+
+test("business page extraction retains public product and contact page evidence without executing HTML",async()=>{
+ const {extractBusinessPage}=await import("./business-page.mjs");
+ const result=extractBusinessPage({url:"https://example.com/",text:`<title>Aluminium &amp; Metal</title><script><h1>Fake product</h1></script><h1>Aluminium ingots</h1><h2>铝锭</h2><a href="/urunler">Ürünler</a><a href="/contact?tracking=1">Contact</a><a href="/contact#form">Contact again</a><a href="https://external.example/contact">Contact</a><a href="javascript:alert(1)">Contact</a>`});
+ assert.equal(result.state,"received");assert.equal(result.title,"Aluminium & Metal");
+ assert.deepEqual(result.headings,["Aluminium ingots","铝锭"]);
+ assert.deepEqual(result.links.map(x=>x.url),["https://example.com/urunler","https://example.com/contact"]);
+ assert.equal(result.tradeRoleVerified,false);assert.equal(result.outreachAllowed,false);
+ assert.equal(extractBusinessPage({url:"http://example.com",text:"x"}).state,"HOLD");
+ assert.equal(extractBusinessPage({url:"https://example.com",text:"x".repeat(262145)}).state,"HOLD");
+});

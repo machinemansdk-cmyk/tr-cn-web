@@ -145,3 +145,17 @@ test("citation review distinguishes text matches from verified claims",async()=>
  assert.equal(reviewCitations(dossier,[claim],[snapshot,snapshot])[0].status,"ambiguous_snapshot");
  assert.equal(reviewCitations(dossier,[{...claim,url:"https://other.example"}],[snapshot])[0].status,"not_in_dossier");
 });
+
+test("structured lead review preserves evidence and prevents duplicate transition",async()=>{
+ const {saveLeadReview}=await import("./lead-review.mjs");
+ const url="https://example.com/report";
+ const quote="Synthetic supplier produces aluminium ingots";
+ let task={state:"awaiting_source_verification",revision:1,dossier:{candidateSources:[url]}};
+ const store={load:async()=>task,compareAndSet:async(id,rev,patch)=>{if(rev!==task.revision)return false;task={...task,...patch,revision:rev+1};return true;}};
+ const leads=[{company:"Synthetic A",role:"supplier",claims:[{url,quote}]},{company:"Synthetic B",role:"buyer",claims:[{url,quote:"Unsupported buyer purchasing statement"}]}];
+ assert.equal((await saveLeadReview(store,"test",leads,[{url,text:quote}])).state,"lead_review_pending");
+ assert.equal(task.leadReview[0].status,"text_supported_unverified");
+ assert.equal(task.leadReview[1].status,"needs_evidence");
+ assert.equal(task.leadReview.every(l=>l.outreachAllowed===false),true);
+ assert.equal((await saveLeadReview(store,"test",leads,[])).state,"HOLD");
+});

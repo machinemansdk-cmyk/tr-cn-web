@@ -39,3 +39,23 @@ test("bootstrap only exposes read-only health",async()=>{
  assert.equal((await worker.fetch(new Request("https://example.invalid/tasks"))).status,404);
  assert.equal((await worker.fetch(new Request("https://example.invalid/health",{method:"POST"}))).status,404);
 });
+
+test("persistent STOP and atomic quota reservation",async()=>{
+ const {control}=await import("./control.mjs");
+ const db=new DatabaseSync(":memory:");
+ try{
+ db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+ const binding={prepare(sql){return {async first(){return db.prepare(sql).get()||null;},bind(...args){return {async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}};}};
+ const a=control(binding),b=control(binding);
+ db.exec("INSERT INTO quota VALUES ('qwen','test',1)");
+ assert.equal(await a.stopped(),true);
+ assert.equal(await a.reserve("qwen","test"),false);
+ db.exec("UPDATE runtime_control SET stopped=0 WHERE id=1");
+ assert.equal(await a.stopped(),false);
+ assert.equal((await Promise.all([a.reserve("qwen","test"),b.reserve("qwen","test")])).filter(Boolean).length,1);
+ assert.equal(await a.reserve("qwen","test"),false);
+ db.exec("UPDATE runtime_control SET stopped=1 WHERE id=1; UPDATE quota SET remaining=1");
+ assert.equal(await b.reserve("qwen","test"),false);
+ assert.equal(await control({prepare(){throw Error("offline");}}).stopped(),true);
+ }finally{db.close();}
+});

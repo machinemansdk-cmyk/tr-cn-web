@@ -377,3 +377,16 @@ test("scheduler skips held verification and completes an unrelated report",async
  assert.equal(calls,0);
  }finally{db.close();}
 });
+
+test("trade comparison preserves missing data, comparability and estimated status",async()=>{
+ const {compareTrade}=await import("./trade-analysis.mjs");
+ const a={year:2023,reporter:842,partner:0,hs:"0901",flow:"M",valueUSD:100,netWeightKg:20,reported:true};
+ const b={...a,year:2024,valueUSD:150,netWeightKg:25,reported:false};
+ const result=compareTrade(a,b);
+ assert.equal(result.state,"received");assert.equal(result.growthPercent,50);assert.equal(result.changeUSD,50);assert.equal(result.unitValueUSDPerKg,6);assert.equal(result.reported,false);assert.equal(result.outreachAllowed,false);
+ assert.equal(compareTrade(null,b).state,"HOLD");
+ assert.equal(compareTrade(a,{...b,hs:"7602"}).state,"HOLD");
+ assert.equal(compareTrade(a,{...b,year:2025}).state,"HOLD");
+ assert.equal(compareTrade({...a,valueUSD:0},b).growthPercent,null);
+ assert.equal(compareTrade(a,{...b,netWeightKg:0}).unitValueUSDPerKg,null);
+});

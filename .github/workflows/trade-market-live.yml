@@ -31,7 +31,7 @@ jobs:
             console.log('Public response metadata:',JSON.stringify({count:raw.count,error:raw.error,message:raw.message,rows:(raw.data||[]).slice(0,2).map(x=>({period:x.period,reporterCode:x.reporterCode,partnerCode:x.partnerCode,cmdCode:x.cmdCode,flowCode:x.flowCode,primaryValue:x.primaryValue,netWgt:x.netWgt}))}));
             return response;
           };
-          const query={year:2023,reporter:276,partner:840,hs:'0901',flow:'X'};
+          const query={year:2024,reporter:842,partner:0,hs:'0901',flow:'M'};
           assert.equal((await lookupTrade({...query,hs:'invalid'},{transport})).state,'HOLD');
           assert.equal(calls,0);
           const result=await lookupTrade(query,{transport});

@@ -356,3 +356,24 @@ test("overlapping verification and report writes cannot invalidate inflight revi
  assert.equal((await persistReport(store,"test")).state,"HOLD");
  assert.equal(writes,0);assert.equal(calls,0);
 });
+
+test("scheduler skips held verification and completes an unrelated report",async()=>{
+ const {tick}=await import("./tick.mjs");
+ const db=new DatabaseSync(":memory:");
+ try{
+ db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+ db.exec("UPDATE runtime_control SET stopped=0");
+ const DB={prepare(sql){return {async first(){return db.prepare(sql).get()||null;},bind(...args){return {async first(){return db.prepare(sql).get(...args)||null;},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}};}};
+ const base={state:"lead_review_pending",priorityPrepared:true,dossier:{question:"synthetic",answers:[]},verificationQueue:[]};
+ const insert=db.prepare("INSERT INTO tasks(id,revision,body) VALUES (?,0,?)");
+ insert.run("a-held",JSON.stringify({...base,registryAttempt:"inflight"}));
+ insert.run("b-ready",JSON.stringify({...base,sourceAttempt:"finished",registryAttempt:"finished"}));
+ let calls=0;
+ const env={DB,RESEARCH_ENABLED:"true",SOURCE_FETCH_ENABLED:"true",SOURCE_URL_ALLOWLIST:'["https://example.com"]',REGISTRY_LOOKUP_ENABLED:"true"};
+ const result=await tick(env,{transport:async()=>{calls++;throw Error("unexpected network");}});
+ assert.equal(result.state,"preliminary_report_ready");
+ assert.equal((await openStore(DB).load("a-held")).registryAttempt,"inflight");
+ assert.equal((await openStore(DB).load("b-ready")).report.status,"preliminary_unverified");
+ assert.equal(calls,0);
+ }finally{db.close();}
+});

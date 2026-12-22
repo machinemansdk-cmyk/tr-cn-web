@@ -8,7 +8,18 @@ test("D1 contract on SQLite with concurrent revision guards",async()=>{
  const db=new DatabaseSync(":memory:");
  try{
  db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
- const binding={prepare(sql){return {bind(...args){return {async first(){return db.prepare(sql).get(...args)||null},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}}}}};
+ const binding={
+  prepare(sql){
+   return {
+    bind(...args){
+     return {
+      async first(){return db.prepare(sql).get(...args)||null;},
+      async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}
+     };
+    }
+   };
+  }
+ };
  const a=openStore(binding),b=openStore(binding);
  assert.equal(await a.load("x"),null);
  assert.equal(await a.create("x","test"),true);

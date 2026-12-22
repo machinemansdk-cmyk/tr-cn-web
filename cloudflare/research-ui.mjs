@@ -23,6 +23,10 @@ async function request(create,trade=false,discovery=false){
  if(Array.isArray(report.registryResults))lines.push("法人登记查询："+report.registryResults.length+"项");
  if(Array.isArray(report.profileResults))lines.push("经营资料查询："+report.profileResults.length+"项");
  if(Array.isArray(report.businessPages))lines.push("网页证据查询："+report.businessPages.length+"项");
+ if(report.mirror?.state==="received"){
+ if(report.mirror.requiresReconciliation)lines.push("双边贸易统计需核对");
+ if(Number.isFinite(report.mirror.valueRatio))lines.push("进口/出口金额比："+report.mirror.valueRatio.toFixed(2));
+ }else if(report.mirror)lines.push("双边统计暂不可比较");
  if(report.outreachAllowed===false)lines.push("尚未核实交易资格，未发送商务联系");
  if(lines.length)el("status").textContent="查询完成｜"+lines.join("｜");
  }

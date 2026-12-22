@@ -174,3 +174,16 @@ test("explicit lead extraction does not invent companies or authorize outreach",
  assert.equal(task.leadReview[0].outreachAllowed,false);
  assert.equal((await processLeadExtraction(store,"test")).state,"HOLD");
 });
+
+test("candidate grouping retains provenance without verifying company identity",async()=>{
+ const {mergeCandidates}=await import("./lead-extraction.mjs");
+ const rows=[{company:"Example Ltd",role:"supplier",provider:"qwen",region:"china",claims:[{claim:"a"}]},{company:" example  ltd ",role:"supplier",provider:"gemini",region:"international",claims:[{claim:"b"}]},{company:"Example Ltd",role:"buyer",provider:"gemini",region:"international",claims:[]}];
+ const groups=mergeCandidates(rows);
+ assert.equal(groups.length,2);
+ assert.equal(groups[0].observations.length,2);
+ assert.equal(groups[0].independentReports,true);
+ assert.equal(groups[0].identityVerified,false);
+ assert.equal(groups[0].outreachAllowed,false);
+ assert.equal(groups[1].independentReports,false);
+ assert.equal(mergeCandidates([rows[0],{...rows[1],provider:"qwen"}])[0].independentReports,false);
+});

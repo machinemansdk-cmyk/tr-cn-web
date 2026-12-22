@@ -568,3 +568,15 @@ test("research console displays evidence counts without losing raw report or mar
  assert.ok(elements.status.textContent.includes("未发送商务联系"));
  assert.deepEqual(JSON.parse(elements.result.textContent).report,report);
 });
+
+test("mirror trade comparison preserves conflicting observed records and rejects unmatched flows",async()=>{
+ const {compareMirror}=await import("./trade-mirror.mjs");
+ const a={year:2024,reporter:792,partner:156,hs:"7602",flow:"X",valueUSD:49988,netWeightKg:42150,reported:false};
+ const b={year:2024,reporter:156,partner:792,hs:"7602",flow:"M",valueUSD:631872,netWeightKg:313210,reported:false};
+ const result=compareMirror(a,b);
+ assert.equal(result.state,"received");assert.equal(result.discrepancy,true);assert.equal(result.requiresReconciliation,true);
+ assert.equal(result.valueRatio,631872/49988);assert.equal(result.weightRatio,313210/42150);
+ assert.deepEqual(result.exportRecord,a);assert.deepEqual(result.importRecord,b);assert.equal(result.outreachAllowed,false);
+ assert.equal(compareMirror(a,{...b,year:2023}).state,"incomparable");
+ assert.equal(compareMirror({...a,valueUSD:0},b).valueRatio,null);
+});

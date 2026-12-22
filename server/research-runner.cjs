@@ -1,4 +1,5 @@
 "use strict";
+const {candidateSources}=require("./candidate-sources.cjs");
 // Single task runner. Store must provide durable atomic compareAndSet(id, revision, patch).
 // Provider configuration and credentials must originate from trusted server configuration.
 async function advance({id,store,providers,scheduler,evidence,requestAI,signal}){
@@ -25,7 +26,7 @@ async function advance({id,store,providers,scheduler,evidence,requestAI,signal})
  await store.compareAndSet(id,task.revision+1,{state:"HOLD",reason:result.reason});
  return {state:"HOLD",reason:result.reason};
  }
- const records=[...task.records,{provider:p.id,region:p.region,answer:result.answer,sources:[]}];
+ const records=[...task.records,{provider:p.id,region:p.region,answer:result.answer,sources:candidateSources(result.answer)}];
  if(!await store.compareAndSet(id,task.revision+1,{state:"ready",records}))return {state:"HOLD",reason:"result persistence conflict"};
  return {state:signal.aborted?"STOP":"ready",records};
 }

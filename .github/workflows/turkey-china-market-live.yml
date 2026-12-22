@@ -1,0 +1,33 @@
+name: Turkey China aluminium scrap market live acceptance
+on:
+  push:
+    branches: [cloudflare-worker]
+    paths: ['.github/workflows/turkey-china-market-live.yml']
+permissions:
+  contents: read
+jobs:
+  trade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: One public UN Comtrade query for Turkish aluminium scrap exports to China
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {lookupTrade} from './cloudflare/trade-market.mjs';
+          let calls=0;
+          const result=await lookupTrade({year:2024,reporter:792,partner:156,hs:'7602',flow:'X'},{transport:async(u,o)=>{
+            calls++;
+            assert.equal(new URL(u).hostname,'comtradeapi.un.org');
+            const r=await fetch(u,o);console.log('HTTP',r.status);return r;
+          }});
+          console.log('TR_CN_MARKET_RESULT',JSON.stringify(result));
+          assert.equal(calls,1);
+          assert.equal(result.state,'received');
+          assert.ok(result.records.every(r=>r.year===2024&&r.reporter===792&&r.partner===156&&r.hs==='7602'&&r.flow==='X'));
+          console.log(result.records.length?'MATCHING_AGGREGATE_RECORDS':'NO_MATCHING_RECORDS_NOT_ZERO_TRADE');
+          JS

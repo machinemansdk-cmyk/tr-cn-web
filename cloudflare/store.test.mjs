@@ -198,3 +198,14 @@ test("verification priority is durable and cannot authorize outreach",async()=>{
  assert.equal(task.verificationQueue.every(x=>!x.outreachAllowed&&!x.identityVerified),true);
  assert.equal((await persistPriority(store,"test")).state,"HOLD");
 });
+
+test("source retrieval blocks unapproved URLs and bounds response bodies",async()=>{
+ const {fetchSnapshot}=await import("./source-fetch.mjs");
+ const url="https://example.com/report";let calls=0;
+ const transport=async(u,options)=>{calls++;assert.equal(options.redirect,"error");assert.equal(options.credentials,"omit");return new Response("synthetic source",{headers:{"content-type":"text/plain"}});};
+ assert.equal((await fetchSnapshot(url,{transport})).state,"HOLD");assert.equal(calls,0);
+ const result=await fetchSnapshot(url,{allowedUrls:[url],transport});
+ assert.equal(result.state,"received");assert.equal(result.snapshot.authenticityVerified,false);assert.equal(calls,1);
+ assert.equal((await fetchSnapshot(url,{allowedUrls:[url],transport:async()=>new Response("x".repeat(262145),{headers:{"content-type":"text/plain"}})})).state,"HOLD");
+ assert.equal((await fetchSnapshot(url,{allowedUrls:[url],transport:async()=>new Response("{}",{headers:{"content-type":"application/json"}})})).state,"HOLD");
+});

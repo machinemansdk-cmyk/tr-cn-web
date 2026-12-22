@@ -477,3 +477,32 @@ test("served research script sends correct three task payloads and ignores clear
  elements.task.submit({preventDefault(){}});assert.equal(calls[2].url,"/api/tasks");assert.equal(calls[2].body.prompt,"research");
  elements.clear.click();release();await settle();assert.equal(elements.result.textContent,"");assert.equal(elements.status.textContent,"");assert.equal(elements.token.value,"");
 });
+
+test("profile enrichment persists independent public evidence, pauses on quota and never replays",async()=>{
+ const {tick}=await import("./tick.mjs");
+ const db=new DatabaseSync(":memory:");
+ try{
+ db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+ const DB={prepare(sql){return {async first(){return db.prepare(sql).get()||null;},bind(...args){return {async first(){return db.prepare(sql).get(...args)||null;},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}};}};
+ const leis=["12345678901234567890","12345678901234567891"];
+ const original={state:"discovery_report_ready",registryResults:leis.map(lei=>({registry:{records:[{lei}]}})),report:{discovery:{state:"received"},outreachAllowed:false}};
+ db.prepare("INSERT INTO tasks(id,revision,body) VALUES (?,0,?)").run("profile",JSON.stringify(original));
+ const env={DB,RESEARCH_ENABLED:"true",COMPANY_PROFILE_ENABLED:"true"};
+ let calls=0;
+ const options={now:new Date("2026-12-22T00:00:00Z"),transport:async(url)=>{
+ const u=new URL(url);assert.equal(u.hostname,"query.wikidata.org");assert.ok(u.searchParams.get("query").includes(leis[calls]));calls++;
+ return new Response(JSON.stringify({results:{bindings:[{company:{value:"http://www.wikidata.org/entity/Q123"},website:{value:"https://example.com/"},industryLabel:{value:"Aluminium"}}]}}));
+ }};
+ assert.equal((await tick(env,options)).state,"STOP");assert.equal(calls,0);
+ db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('wikidata','2026-12-22',1)");
+ assert.equal((await tick(env,options)).state,"profile_pending");assert.equal(calls,1);
+ await tick(env,options);assert.equal(calls,1);
+ const partial=await openStore(DB).load("profile");assert.equal(partial.profileResults.length,1);assert.deepEqual(partial.report.discovery,original.report.discovery);
+ db.exec("UPDATE quota SET remaining=1 WHERE provider='wikidata'");
+ assert.equal((await tick(env,options)).state,"profile_report_ready");
+ const done=await openStore(DB).load("profile");assert.equal(done.profileAttempt,"finished");assert.equal(done.report.profileResults.length,2);
+ assert.equal(done.report.profileResults[0].result.profiles[0].tradeRoleVerified,false);
+ assert.equal(done.report.outreachAllowed,false);
+ await tick(env,options);assert.equal(calls,2);
+ }finally{db.close();}
+});

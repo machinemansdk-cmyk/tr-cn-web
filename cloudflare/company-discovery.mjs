@@ -12,8 +12,9 @@ export async function discoverCompanies(keyword,{transport=globalThis.fetch,sign
  const candidates=[];const seen=new Set();
  for(const row of data.slice(0,10)){
  const name=row?.attributes?.value;
- if(typeof name!=="string"||!name.trim()||name.length>300||seen.has(name))continue;
- seen.add(name);candidates.push({name,identityVerified:false,tradeRoleVerified:false,outreachAllowed:false});
+ const lei=row?.relationships?.["lei-records"]?.data?.id;
+ if(typeof name!=="string"||!name.trim()||name.length>300||typeof lei!=="string"||!/^[A-Z0-9]{20}$/.test(lei)||seen.has(lei))continue;
+ seen.add(lei);candidates.push({name,lei,registrySource:"https://api.gleif.org/api/v1/lei-records/"+lei,identityVerified:false,tradeRoleVerified:false,outreachAllowed:false});
  }
  return {state:"received",keyword,candidates,source:url.href,outreachAllowed:false};
  }catch{return {state:"HOLD"};}

@@ -412,6 +412,10 @@ test("authenticated trade task runs independently with durable quota and no repl
  }};
  assert.equal((await tick(env,options)).state,"STOP");assert.equal(calls,0);
  db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('comtrade','2026-12-22',2)");
+ assert.equal((await tick(env,options)).state,"trade_waiting");assert.equal(calls,1);
+ await tick(env,options);assert.equal(calls,1);
+ assert.equal((await openStore(DB).load("market")).tradeObservations.length,1);
+ options.now=new Date(options.now.getTime()+60000);
  assert.equal((await tick(env,options)).state,"trade_report_ready");
  const res=await worker.fetch(new Request("https://example.invalid/api/tasks/market",{headers:{Authorization:"Bearer "+token}}),env);
  const result=await res.json();

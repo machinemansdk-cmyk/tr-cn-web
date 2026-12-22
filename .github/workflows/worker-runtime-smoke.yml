@@ -4,6 +4,10 @@ on:
     branches: [cloudflare-worker]
     paths:
       - '.github/workflows/worker-runtime-smoke.yml'
+      - 'cloudflare/**'
+      - 'server/**'
+      - 'scheduler.js'
+      - 'evidence.js'
 permissions:
   contents: read
 jobs:
@@ -48,4 +52,18 @@ jobs:
           assert.equal((await result.json()).state,'ready');
           assert.equal((await (await fetch(root+'/health')).json()).researchEnabled,false);
           console.log('LOCAL_WORKER_D1_HTTP_ACCEPTANCE_PASS');
+          JS
+      - name: Reopen persisted D1 in a fresh process and verify task and STOP
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.177.0 d1 execute tr-cn-db --local --config cloudflare/wrangler.toml --persist-to "$RUNNER_TEMP/trcn-local-state" --command "SELECT id, json_extract(body,'$.state') AS state FROM tasks WHERE id='local-test'; SELECT stopped FROM runtime_control WHERE id=1;" --json > "$RUNNER_TEMP/reopen.json"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const result=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/reopen.json','utf8'));
+          const rows=result.flatMap(r=>r.results||[]);
+          assert.ok(rows.some(r=>r.id==='local-test'&&r.state==='ready'));
+          assert.ok(rows.some(r=>r.stopped===1));
+          console.log('LOCAL_D1_REOPEN_AND_STOP_PASS');
           JS

@@ -1,0 +1,36 @@
+name: Public registry live smoke test
+on:
+  push:
+    branches: [cloudflare-worker]
+    paths:
+      - '.github/workflows/registry-live-smoke.yml'
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: One public legal entity query, no credentials
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {lookupLegalEntity} from './cloudflare/gleif.mjs';
+          let calls=0;
+          const result=await lookupLegalEntity('Apple Inc.',{transport:async(url,options)=>{
+            assert.equal(new URL(url).hostname,'api.gleif.org');
+            calls++;
+            const response=await fetch(url,options);
+            console.log('HTTP status:',response.status);
+            return response;
+          }});
+          console.log(JSON.stringify({calls,...result}));
+          assert.equal(calls,1);
+          assert.equal(result.state,'received');
+          assert.ok(result.records.length>0,'No exact public registry match');
+          assert.ok(result.records.every(r=>!r.identityVerified&&!r.outreachAllowed));
+          JS

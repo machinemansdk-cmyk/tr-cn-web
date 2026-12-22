@@ -17,5 +17,11 @@ export function openStore(db) {
   const result=await db.prepare("UPDATE tasks SET revision=revision+1,body=? WHERE id=? AND revision=?").bind(JSON.stringify(body),id,revision).run();
   return result.meta.changes===1;
  }
- return {load,create,compareAndSet};
+ async function createTrade(id,q){
+  if(typeof id!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(id)||!q||!Number.isInteger(q.year)||q.year<2001||q.year>new Date().getUTCFullYear()||!Number.isInteger(q.reporter)||q.reporter<1||q.reporter>999||!Number.isInteger(q.partner)||q.partner<0||q.partner>999||typeof q.hs!=="string"||!/^\d{4}(\d{2})?$/.test(q.hs)||!["M","X"].includes(q.flow))throw Error("invalid trade task");
+  const {year,reporter,partner,hs,flow}=q;
+  const result=await db.prepare("INSERT OR IGNORE INTO tasks(id,revision,body) VALUES (?,0,?)").bind(id,JSON.stringify({state:"trade_ready",tradeQuery:{year,reporter,partner,hs,flow}})).run();
+  return result.meta.changes===1;
+ }
+ return {load,create,createTrade,compareAndSet};
 }

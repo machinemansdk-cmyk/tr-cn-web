@@ -552,3 +552,19 @@ test("company page scheduler retains public evidence with trusted URL policy and
  await tick(env,options);assert.equal(calls,1);
  }finally{db.close();}
 });
+
+test("research console displays evidence counts without losing raw report or marking outreach authorized",async()=>{
+ const vm=await import("node:vm");
+ const {researchUI}=await import("./research-ui.mjs");
+ const elements=Object.fromEntries(["task","token","id","prompt","year","reporter","partner","hs","flow","keyword","trade","discovery","query","clear","status","result"].map(id=>[id,{value:"",textContent:"",reportValidity:()=>true,addEventListener(){}}]));
+ elements.id.value="test";elements.token.value="synthetic";
+ const report={registryResults:[{}],profileResults:[{},{}],businessPages:[{}],outreachAllowed:false};
+ const context=vm.createContext({document:{getElementById:id=>elements[id]},AbortSignal,fetch:async()=>new Response(JSON.stringify({report}))});
+ vm.runInContext(await researchUI("/research.js").text(),context);
+ await vm.runInContext("request(false)",context);
+ assert.ok(elements.status.textContent.includes("法人登记查询：1项"));
+ assert.ok(elements.status.textContent.includes("经营资料查询：2项"));
+ assert.ok(elements.status.textContent.includes("网页证据查询：1项"));
+ assert.ok(elements.status.textContent.includes("未发送商务联系"));
+ assert.deepEqual(JSON.parse(elements.result.textContent).report,report);
+});

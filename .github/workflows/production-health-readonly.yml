@@ -1,0 +1,26 @@
+name: Read-only production readiness probe
+on:
+  push:
+    branches: [cloudflare-worker]
+    paths:
+      - '.github/workflows/production-health-readonly.yml'
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Inspect deployed public health endpoints without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=https://tr-cn-web.machinemansdk.workers.dev
+          for path in /health /health/db /research; do
+            status=$(curl --silent --show-error --max-time 15 --max-filesize 65536 --output "$RUNNER_TEMP/response" --write-out '%{http_code}' "$root$path") || status=000
+            echo "$path HTTP $status"
+            if [[ "$path" != /research && "$status" == 200 ]]; then
+              node -e 'const fs=require("node:fs");try{const v=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));console.log(JSON.stringify({service:v.service,state:v.state,researchEnabled:v.researchEnabled,databaseReady:v.databaseReady}));}catch{console.log("Unexpected non-JSON response");}' "$RUNNER_TEMP/response"
+            fi
+          done
+          echo 'READ_ONLY_PROBE_COMPLETE (not a deployment acceptance)'

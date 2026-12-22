@@ -7,7 +7,7 @@ export function buildLeadReview(dossier,leads,snapshots){
   if(!lead||typeof lead.company!=="string"||!lead.company.trim()||lead.company.length>200||!["supplier","buyer"].includes(lead.role)||!Array.isArray(lead.claims)||!lead.claims.length||lead.claims.length>20)continue;
   const claims=lead.claims.map(c=>c&&typeof c.quote==="string"&&typeof c.url==="string"?{url:c.url,quote:c.quote}:null);
   const results=reviewCitations(dossier,claims,snapshots);
-  output.push({company:lead.company.trim(),role:lead.role,claims:claims.map((claim,i)=>({claim,result:results[i]})),status:results.every(r=>r.status==="text_match")?"text_supported_unverified":"needs_evidence",outreachAllowed:false});
+  output.push({company:lead.company.trim(),role:lead.role,provider:typeof lead.provider==="string"?lead.provider:null,region:["china","international"].includes(lead.region)?lead.region:null,claims:claims.map((claim,i)=>({claim,result:results[i]})),status:results.every(r=>r.status==="text_match")?"text_supported_unverified":"needs_evidence",outreachAllowed:false});
  }
  return output;
 }

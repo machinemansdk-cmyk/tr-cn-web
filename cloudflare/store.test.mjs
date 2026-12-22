@@ -236,3 +236,24 @@ test("preliminary report records missing verification and is generated once",asy
  assert.equal(task.report.outreachAllowed,false);
  assert.equal((await persistReport(store,"test")).state,"HOLD");
 });
+
+test("private task API denies missing secrets and preserves duplicate task",async()=>{
+ const {default:worker}=await import("./worker.mjs");
+ const db=new DatabaseSync(":memory:");
+ try{
+ db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+ const DB={prepare(sql){return {async first(){return db.prepare(sql).get()||null;},bind(...args){return {async first(){return db.prepare(sql).get(...args)||null;},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}};}};
+ const token="synthetic-test-token-not-a-real-secret";
+ const env={DB,TASK_API_TOKEN:token,RESEARCH_ENABLED:"false"};
+ const url="https://example.com/api/tasks";
+ const post=(id,prompt)=>new Request(url,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({id,prompt})});
+ assert.equal((await worker.fetch(post("test","synthetic"),{DB})).status,401);
+ assert.equal((await worker.fetch(new Request(url+"/test"),env)).status,401);
+ assert.equal((await worker.fetch(post("test","synthetic"),env)).status,201);
+ assert.equal((await worker.fetch(post("test","different"),env)).status,409);
+ const res=await worker.fetch(new Request(url+"/test",{headers:{Authorization:"Bearer "+token}}),env);
+ assert.equal(res.status,200);assert.equal((await res.json()).state,"ready");
+ assert.equal((await openStore(DB).load("test")).prompt,"synthetic");
+ assert.equal((await worker.fetch(post("bad/id","synthetic"),env)).status,400);
+ }finally{db.close();}
+});

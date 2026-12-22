@@ -19,6 +19,12 @@ export async function taskApi(request,env){
  if(!env.DB)return reply({error:"unavailable"},503);
  const store=openStore(env.DB);
  try{
+ if(request.method==="POST"&&path==="/api/tasks/discovery"){
+  let body;try{body=await readBody(request);}catch{return reply({error:"invalid body"},400);}
+  if(!body||typeof body.id!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(body.id)||typeof body.keyword!=="string"||body.keyword.trim().length<3||body.keyword.length>80)return reply({error:"invalid discovery task"},400);
+  const created=await store.createDiscovery(body.id,body.keyword);
+  return reply({id:body.id,created},created?201:409);
+ }
  if(request.method==="POST"&&path==="/api/tasks/trade"){
   let body;try{body=await readBody(request);}catch{return reply({error:"invalid body"},400);}
   if(!body||typeof body.id!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(body.id)||!body.query)return reply({error:"invalid trade task"},400);

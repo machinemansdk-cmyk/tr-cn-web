@@ -223,3 +223,16 @@ test("source queue persists intent and matches evidence without verifying identi
  assert.equal(task.sourceReview[0].outreachAllowed,false);
  assert.equal((await verifyQueue(store,"test",options)).state,"HOLD");assert.equal(calls,1);
 });
+
+test("preliminary report records missing verification and is generated once",async()=>{
+ const {persistReport}=await import("./report.mjs");
+ let task={revision:1,state:"lead_review_pending",priorityPrepared:true,dossier:{question:"synthetic",answers:[{provider:"qwen"},{provider:"gemini"}]},verificationQueue:[{company:"Synthetic",role:"buyer",priority:1,sourceCandidates:["https://example.com"]}]};
+ const store={load:async()=>task,compareAndSet:async(id,rev,patch)=>{if(rev!==task.revision)return false;task={...task,...patch,revision:rev+1};return true;}};
+ assert.equal((await persistReport(store,"test")).state,"preliminary_report_ready");
+ assert.equal(task.report.status,"preliminary_unverified");
+ assert.equal(task.report.sourceAttempt,"not_run");
+ assert.equal(task.report.verifiedBusinessCount,0);
+ assert.equal(task.report.leads[0].matchedQuotes,0);
+ assert.equal(task.report.outreachAllowed,false);
+ assert.equal((await persistReport(store,"test")).state,"HOLD");
+});

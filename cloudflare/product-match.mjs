@@ -9,7 +9,7 @@ export function screenProducts(report){
  const evidence=[];
  for(const page of (Array.isArray(report?.businessPages)?report.businessPages:[]).slice(0,3)){
  const p=page.result;if(p?.state!=="received"||typeof p.source!=="string")continue;
- const fields=[p.title,...(Array.isArray(p.headings)?p.headings.slice(0,40):[]),...(Array.isArray(p.links)?p.links.slice(0,20).map(l=>l.label):[])].filter(s=>typeof s==="string");
+ const fields=[p.title,...(Array.isArray(p.productParagraphs)?p.productParagraphs.slice(0,20):[]),...(Array.isArray(p.headings)?p.headings.slice(0,40):[]),...(Array.isArray(p.links)?p.links.slice(0,20).map(l=>l.label):[])].filter(s=>typeof s==="string");
  for(const [product,terms] of Object.entries(groups)){
  const matches=fields.filter(s=>terms.some(term=>(" "+norm(s)+" ").includes(" "+norm(term)+" ")||(/[\u3400-\u9fff]/.test(term)&&norm(s).includes(norm(term))))).slice(0,3);
  if(matches.length)evidence.push({lei:page.lei,source:p.source,product,quotes:[...new Set(matches)],status:"keyword_evidence_only",supplierVerified:false,outreachAllowed:false});

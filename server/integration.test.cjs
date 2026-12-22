@@ -1,0 +1,31 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs"),os=require("node:os"),path=require("node:path");
+const {openStore}=require("./task-store.cjs");
+const {advance}=require("./research-runner.cjs");
+const {run}=require("./research-loop.cjs");
+const {requestAI}=require("./ai-adapter.cjs");
+require("../scheduler.js");require("../evidence.js");
+test("SQLite restart, independent research and STOP",async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"trcn-"));
+ let store;
+ try{
+ const file=path.join(dir,"tasks.db");
+ store=openStore(file);assert.equal(store.create("test","synthetic"),true);assert.equal(store.create("test","duplicate"),false);
+ let calls=0;
+ const providers=[["qwen","china"],["gemini","international"]].map(([id,region])=>({id,region,authorized:true,available:true,cost:0,remaining:1,model:"mock",key:"mock",policy:{authorized:true,zeroCostConfirmed:true,hardSpendCapConfirmed:true,remaining:1},fetcher:async()=>{calls++;return {ok:true,json:async()=>({choices:[{message:{content:"synthetic "+id}}]})}}}));
+ const signal=new AbortController().signal;
+ const step=()=>advance({id:"test",store,providers,scheduler:globalThis.TRCNScheduler,evidence:globalThis.TRCNEvidence,requestAI,signal});
+ assert.equal((await step()).state,"ready");store.close();store=openStore(file);
+ assert.equal(store.load("test").records[0].provider,"qwen");
+ const result=await run({advance:step,store,id:"test",signal});
+ assert.equal(result.state,"ready_for_synthesis");assert.equal(result.review.verified,false);assert.equal(calls,2);
+ assert.equal(store.load("test").records.length,2);
+ assert.equal(store.compareAndSet("test",0,{state:"ready"}),false);
+ const stop=new AbortController();stop.abort();
+ assert.equal((await run({advance:step,store,id:"test",signal:stop.signal})).state,"STOP");
+ const current=store.load("test");assert.equal(store.compareAndSet("test",current.revision,{state:"inflight"}),true);
+ store.close();store=openStore(file);assert.equal((await step()).state,"HOLD");assert.equal(calls,2);
+ }finally{if(store)store.close();fs.rmSync(dir,{recursive:true,force:true});}
+});

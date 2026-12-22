@@ -272,3 +272,30 @@ test("research console serves same-origin assets and keeps private API closed",a
  assert.equal((await worker.fetch(new Request(root+"/research.css"))).status,200);
  assert.equal((await worker.fetch(new Request(root+"/api/tasks/test"))).status,401);
 });
+
+test("end to end task submission, two providers, source review and report retrieval",async()=>{
+ const {tick}=await import("./tick.mjs");
+ const db=new DatabaseSync(":memory:");
+ try{
+ db.exec(readFileSync(new URL("./schema.sql",import.meta.url),"utf8"));
+ const DB={prepare(sql){return {async first(){return db.prepare(sql).get()||null;},bind(...args){return {async first(){return db.prepare(sql).get(...args)||null;},async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}};}};}};}};
+ const token="synthetic-test-token-not-a-real-secret";
+ const url="https://example.com/report",quote="Synthetic supplier produces aluminium ingots";
+ const providers=[["qwen","china"],["gemini","international"]].map(([id,region])=>({id,region,authorized:true,available:true,cost:0,remaining:1,model:"mock",key:"mock",policy:{authorized:true,zeroCostConfirmed:true,hardSpendCapConfirmed:true,remaining:1}}));
+ const env={DB,TASK_API_TOKEN:token,RESEARCH_ENABLED:"true",SOURCE_FETCH_ENABLED:"true",SOURCE_URL_ALLOWLIST:JSON.stringify([url]),PROVIDER_CONFIG:JSON.stringify(providers)};
+ const headers={Authorization:"Bearer "+token,"Content-Type":"application/json"};
+ const api="https://example.com/api/tasks";
+ assert.equal((await worker.fetch(new Request(api,{method:"POST",headers,body:JSON.stringify({id:"e2e",prompt:"synthetic aluminium research"})}),env)).status,201);
+ let ai=0,web=0;
+ const options={now:new Date("2026-12-22T00:00:00Z"),transport:async(u)=>{if(u===url){web++;return new Response(quote,{headers:{"content-type":"text/plain"}});}ai++;return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify({leads:[{company:"Synthetic",role:"supplier",claims:[{url,quote}]}]})}}]})};}};
+ assert.equal((await tick(env,options)).state,"STOP");
+ db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('qwen','2026-12-22',1),('gemini','2026-12-22',1)");
+ for(const expected of ["ready_for_synthesis","awaiting_source_verification","lead_review_pending","verification_queue_ready","source_review_ready","preliminary_report_ready","idle"])assert.equal((await tick(env,options)).state,expected);
+ const res=await worker.fetch(new Request(api+"/e2e",{headers}),env);
+ const result=await res.json();
+ assert.equal(res.status,200);assert.equal(result.report.leads.length,1);
+ assert.equal(result.report.leads[0].matchedQuotes,2);
+ assert.equal(result.report.verifiedBusinessCount,0);assert.equal(result.report.outreachAllowed,false);
+ assert.equal(ai,2);assert.equal(web,1);
+ }finally{db.close();}
+});

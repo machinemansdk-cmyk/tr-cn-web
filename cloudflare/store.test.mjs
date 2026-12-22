@@ -95,6 +95,17 @@ test("scheduled tick advances only enabled ready tasks",async()=>{
  assert.equal((await tick(env,options)).state,"ready_for_synthesis");
  assert.equal((await store.load("tick")).state,"ready_for_synthesis");
  assert.equal(calls,2);
+ assert.equal((await tick(env,options)).state,"awaiting_source_verification");
+ const saved=await store.load("tick");
+ assert.equal(saved.dossier.answers.length,2);
+ assert.equal(saved.dossier.status,"unverified");
+ assert.equal(saved.dossier.outreachAllowed,false);
+ assert.deepEqual(saved.dossier.verifiedSources,[]);
  assert.equal((await tick(env,options)).state,"idle");assert.equal(calls,2);
  }finally{db.close();}
+});
+
+test("dossier rejects single-provider evidence",async()=>{
+ const {prepareDossier}=await import("./dossier.mjs");
+ assert.equal(prepareDossier({records:[{provider:"same",region:"china",answer:"a"},{provider:"same",region:"international",answer:"b"}]}),null);
 });

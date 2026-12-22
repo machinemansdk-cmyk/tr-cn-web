@@ -1,0 +1,38 @@
+name: Public company discovery acceptance
+on:
+  push:
+    branches: [cloudflare-worker]
+    paths: ['.github/workflows/company-discovery-live.yml','cloudflare/company-discovery.mjs']
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: One public legal-name discovery query
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {discoverCompanies} from './cloudflare/company-discovery.mjs';
+          let calls=0;
+          const transport=async(url,opts)=>{
+            calls++;assert.equal(new URL(url).hostname,'api.gleif.org');
+            const response=await fetch(url,opts);
+            console.log('HTTP',response.status);
+            const raw=await response.clone().json();
+            console.log('Response sample',JSON.stringify(raw.data?.slice(0,2)||raw.errors||[]));
+            return response;
+          };
+          assert.equal((await discoverCompanies('a',{transport})).state,'HOLD');
+          assert.equal(calls,0);
+          const result=await discoverCompanies('Aluminium',{transport});
+          console.log(JSON.stringify(result));
+          assert.equal(calls,1);assert.equal(result.state,'received');
+          assert.ok(result.candidates.length>0);
+          assert.ok(result.candidates.every(c=>!c.tradeRoleVerified&&!c.outreachAllowed));
+          JS

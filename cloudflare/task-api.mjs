@@ -19,6 +19,14 @@ export async function taskApi(request,env){
  if(!env.DB)return reply({error:"unavailable"},503);
  const store=openStore(env.DB);
  try{
+ if(request.method==="POST"&&path==="/api/tasks/trade"){
+  let body;try{body=await readBody(request);}catch{return reply({error:"invalid body"},400);}
+  if(!body||typeof body.id!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(body.id)||!body.query)return reply({error:"invalid trade task"},400);
+  const q=body.query;
+  if(!Number.isInteger(q.year)||q.year<2001||q.year>new Date().getUTCFullYear()||!Number.isInteger(q.reporter)||q.reporter<1||q.reporter>999||!Number.isInteger(q.partner)||q.partner<0||q.partner>999||typeof q.hs!=="string"||!/^\d{4}(\d{2})?$/.test(q.hs)||!["M","X"].includes(q.flow))return reply({error:"invalid trade query"},400);
+  const created=await store.createTrade(body.id,q);
+  return reply({id:body.id,created},created?201:409);
+ }
  if(request.method==="POST"&&path==="/api/tasks"){
   let body;try{body=await readBody(request);}catch{return reply({error:"invalid body"},400);}
   if(!body||typeof body.id!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(body.id)||typeof body.prompt!=="string"||!body.prompt.trim()||body.prompt.length>4000)return reply({error:"invalid task"},400);

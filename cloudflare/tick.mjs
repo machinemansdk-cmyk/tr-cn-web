@@ -1,3 +1,4 @@
+import {persistDossier} from "./dossier.mjs";
 import {openStore} from "./d1-store.mjs";
 import {control} from "./control.mjs";
 import {guardedRequest} from "./guarded-ai.mjs";
@@ -9,6 +10,8 @@ export async function tick(env,{transport=globalThis.fetch,signal=AbortSignal.ti
  if(!env.DB||env.RESEARCH_ENABLED!=="true")return {state:"STOP"};
  const gate=control(env.DB);
  if(await gate.stopped()||signal.aborted)return {state:"STOP"};
+ const pending=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='ready_for_synthesis' ORDER BY id LIMIT 1").first();
+ if(pending)return persistDossier(openStore(env.DB),pending.id);
  let providers;
  try{providers=JSON.parse(env.PROVIDER_CONFIG||"[]");}catch{return {state:"HOLD"};}
  if(!Array.isArray(providers)||!providers.length)return {state:"HOLD"};

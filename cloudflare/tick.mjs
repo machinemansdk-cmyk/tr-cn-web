@@ -1,0 +1,25 @@
+import {openStore} from "./d1-store.mjs";
+import {control} from "./control.mjs";
+import {guardedRequest} from "./guarded-ai.mjs";
+import runner from "../server/research-runner.cjs";
+import loop from "../server/research-loop.cjs";
+import "../scheduler.js";
+import "../evidence.js";
+export async function tick(env,{transport=globalThis.fetch,signal=AbortSignal.timeout(20000),now=new Date()}={}){
+ if(!env.DB||env.RESEARCH_ENABLED!=="true")return {state:"STOP"};
+ const gate=control(env.DB);
+ if(await gate.stopped()||signal.aborted)return {state:"STOP"};
+ let providers;
+ try{providers=JSON.parse(env.PROVIDER_CONFIG||"[]");}catch{return {state:"HOLD"};}
+ if(!Array.isArray(providers)||!providers.length)return {state:"HOLD"};
+ const row=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='ready' ORDER BY id LIMIT 1").first();
+ if(!row)return {state:"idle"};
+ const store=openStore(env.DB);
+ const requestAI=guardedRequest(env.DB,now.toISOString().slice(0,10),transport);
+ const result=await loop.run({id:row.id,store,signal,advance:()=>runner.advance({id:row.id,store,providers,scheduler:globalThis.TRCNScheduler,evidence:globalThis.TRCNEvidence,requestAI,signal})});
+ if(result.state==="ready_for_synthesis"){
+  const t=await store.load(row.id);
+  if(t?.state==="ready")await store.compareAndSet(row.id,t.revision,{state:"ready_for_synthesis"});
+ }
+ return {state:result.state};
+}

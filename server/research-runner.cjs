@@ -1,5 +1,8 @@
 "use strict";
 const {candidateSources}=require("./candidate-sources.cjs");
+function researchPrompt(question){
+ return JSON.stringify({task:question,outputContract:{format:"JSON object only",summary:"Research findings and uncertainty",leads:[{company:"Actual company name",role:"supplier or buyer",claims:[{url:"Actual HTTPS source URL",quote:"Exact source quotation, at least 20 characters"}]}]},rules:["Return leads: [] if evidence is unavailable.","Do not invent companies, URLs or quotations.","Distinguish unverified findings from confirmed facts.","Do not contact anyone or take external actions."]});
+}
 // Single task runner. Store must provide durable atomic compareAndSet(id, revision, patch).
 // Provider configuration and credentials must originate from trusted server configuration.
 async function advance({id,store,providers,scheduler,evidence,requestAI,signal}){
@@ -20,7 +23,7 @@ async function advance({id,store,providers,scheduler,evidence,requestAI,signal})
  // Intent is recorded before sending. Never automatically replay an uncertain request.
  let result;
  try{
- result=await requestAI({provider:p.id,model:p.model,prompt:task.prompt,policy:p.policy,key:p.key,fetcher:p.fetcher,signal});
+ result=await requestAI({provider:p.id,model:p.model,prompt:researchPrompt(task.prompt),policy:p.policy,key:p.key,fetcher:p.fetcher,signal});
  }catch{return {state:"HOLD",reason:"uncertain request"};}
  if(result.state!=="received"){
  await store.compareAndSet(id,task.revision+1,{state:"HOLD",reason:result.reason});
@@ -30,4 +33,4 @@ async function advance({id,store,providers,scheduler,evidence,requestAI,signal})
  if(!await store.compareAndSet(id,task.revision+1,{state:"ready",records}))return {state:"HOLD",reason:"result persistence conflict"};
  return {state:signal.aborted?"STOP":"ready",records};
 }
-module.exports={advance};
+module.exports={advance,researchPrompt};

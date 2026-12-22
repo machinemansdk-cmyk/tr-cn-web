@@ -303,3 +303,16 @@ test("end to end task submission, two providers, source review and report retrie
  assert.equal(ai,2);assert.equal(web,1);
  }finally{db.close();}
 });
+
+test("report retains unverified provider findings and claims even without source access",async()=>{
+ const {buildReport}=await import("./report.mjs");
+ const claim={url:"https://example.com/report",quote:"Synthetic supplier produces aluminium ingots"};
+ const task={dossier:{question:"synthetic",answers:[{provider:"qwen",region:"china",text:"Original finding"}]},verificationQueue:[{company:"Synthetic",role:"supplier",priority:2,sourceCandidates:[claim.url]}],leadReview:[{company:"Synthetic",role:"supplier",observations:[{provider:"qwen",region:"china",claims:[{claim,result:{status:"missing_snapshot"}}]}]}]};
+ const report=buildReport(task);
+ assert.equal(report.providerFindings[0].text,"Original finding");
+ assert.equal(report.providerFindings[0].verified,false);
+ assert.deepEqual(report.leads[0].claims[0].claim,claim);
+ assert.equal(report.leads[0].claims[0].status,"missing_snapshot");
+ assert.equal(report.leads[0].matchedQuotes,0);
+ assert.equal(report.outreachAllowed,false);
+});

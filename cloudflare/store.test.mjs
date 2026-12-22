@@ -89,7 +89,7 @@ test("scheduled tick advances only enabled ready tasks",async()=>{
  const providers=[["qwen","china"],["gemini","international"]].map(([id,region])=>({id,region,authorized:true,available:true,cost:0,remaining:1,model:"mock",key:"mock",policy:{authorized:true,zeroCostConfirmed:true,hardSpendCapConfirmed:true,remaining:1}}));
  const env={DB:binding,RESEARCH_ENABLED:"true",PROVIDER_CONFIG:JSON.stringify(providers)};
  const now=new Date("2026-12-22T00:00:00Z");
- let calls=0;const options={now,transport:async()=>{calls++;return {ok:true,json:async()=>({choices:[{message:{content:"synthetic"}}]})};}};
+ let calls=0;const options={now,transport:async()=>{calls++;return {ok:true,json:async()=>({choices:[{message:{content:"synthetic https://example.com/report#section"}}]})};}};
  assert.equal((await tick(env,options)).state,"STOP");
  db.exec("UPDATE runtime_control SET stopped=0; INSERT INTO quota VALUES ('qwen','2026-12-22',1),('gemini','2026-12-22',1)");
  assert.equal((await tick(env,options)).state,"ready_for_synthesis");
@@ -101,6 +101,7 @@ test("scheduled tick advances only enabled ready tasks",async()=>{
  assert.equal(saved.dossier.status,"unverified");
  assert.equal(saved.dossier.outreachAllowed,false);
  assert.deepEqual(saved.dossier.verifiedSources,[]);
+ assert.deepEqual(saved.dossier.candidateSources,["https://example.com/report"]);
  assert.equal(saved.state,"awaiting_source_verification");
  assert.equal((await tick(env,options)).state,"idle");assert.equal(calls,2);
  }finally{db.close();}
@@ -120,4 +121,10 @@ test("dossier refuses same provider and never treats candidate links as verified
  assert.deepEqual(d.candidateSources,["https://example.invalid"]);
  assert.deepEqual(d.verifiedSources,[]);
  assert.equal(d.outreachAllowed,false);
+});
+
+test("candidate extraction is bounded and never fetches URLs",async()=>{
+ const {default:mod}=await import("../server/candidate-sources.cjs");
+ assert.deepEqual(mod.candidateSources("https://example.com/a#x https://example.com/a#y https://127.0.0.1/x https://u:p@example.com/ https://host.local/x http://example.com"),["https://example.com/a"]);
+ assert.equal(mod.candidateSources(Array.from({length:40},(_,i)=>"https://example.com/"+i).join(" ")).length,32);
 });

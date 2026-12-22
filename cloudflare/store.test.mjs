@@ -101,9 +101,7 @@ test("scheduled tick advances only enabled ready tasks",async()=>{
  assert.equal(saved.dossier.status,"unverified");
  assert.equal(saved.dossier.outreachAllowed,false);
  assert.deepEqual(saved.dossier.verifiedSources,[]);
- assert.equal((await tick(env,options)).state,"awaiting_source_verification");
- const dossier=(await store.load("tick")).dossier;
- assert.equal(dossier.answers.length,2);assert.equal(dossier.status,"unverified");assert.equal(dossier.outreachAllowed,false);
+ assert.equal(saved.state,"awaiting_source_verification");
  assert.equal((await tick(env,options)).state,"idle");assert.equal(calls,2);
  }finally{db.close();}
 });

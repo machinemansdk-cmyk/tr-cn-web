@@ -117,5 +117,16 @@
     "realReconnect": "PENDING",
     "cloudDeployment": "HOLD",
     "productionDeploymentPerformed": false
+  },
+  "realReconnectVerified": {
+    "sourceCommit": "714a0cec67a03a97d08c0b1d2eb4d34615ea5a95",
+    "runId": 51410043202,
+    "jobId": 158851529837,
+    "passedChecks": 24,
+    "state": "COMPLETE",
+    "revision": 1,
+    "taskState": "awaiting_source_verification",
+    "scope": "local Worker initially unavailable then started by test callback",
+    "productionDeploymentPerformed": false
   }
 }

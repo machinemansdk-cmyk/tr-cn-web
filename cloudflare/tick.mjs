@@ -62,11 +62,12 @@ export async function tick(env,{transport=globalThis.fetch,signal=AbortSignal.ti
    if(page)return advanceBusinessPage(openStore(env.DB),page.id,{allowedUrls,transport,signal,stopped:()=>gate.stopped(),reserve:()=>gate.reserve("business_page",now.toISOString().slice(0,10))});
   }
  }
+ const row=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='ready' ORDER BY id LIMIT 1").first();
+ if(await gate.stopped()||signal.aborted)return {state:"STOP"};
+ if(!row)return {state:"idle"};
  let providers;
  try{providers=JSON.parse(env.PROVIDER_CONFIG||"[]");}catch{return {state:"HOLD"};}
  if(!Array.isArray(providers)||!providers.length)return {state:"HOLD"};
- const row=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='ready' ORDER BY id LIMIT 1").first();
- if(!row)return {state:"idle"};
  const store=openStore(env.DB);
  const requestAI=guardedRequest(env.DB,now.toISOString().slice(0,10),transport);
  const result=await loop.run({id:row.id,store,signal,advance:()=>runner.advance({id:row.id,store,providers,scheduler:globalThis.TRCNScheduler,evidence:globalThis.TRCNEvidence,requestAI,signal})});

@@ -34,3 +34,24 @@ jobs:
           kill "$pid"; wait "$pid" || true
           "$w" d1 execute DB --local --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/rc12-db.json
           node -e 'const r=require("/tmp/rc12-db.json")[0].results[0];if(r.revision!==2||r.state!=="lead_review_pending")throw Error(JSON.stringify(r));console.log("RC12_ENTRY_D1_PASS",JSON.stringify(r))'
+      - name: Verify persisted STOP through timed entry
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          "$w" d1 execute DB --local --config "$cfg" --command "UPDATE runtime_control SET stopped=1"
+          sql="SELECT revision,body FROM tasks WHERE id='rc11-scheduled-fixture'"
+          "$w" d1 execute DB --local --config "$cfg" --json --command "$sql" >/tmp/rc12-stop-before.json
+          "$w" dev --local --config "$cfg" --ip 127.0.0.1 --port 8792 >/tmp/rc12-stop-entry.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc12-stop-entry.log' EXIT
+          for i in $(seq 1 60); do
+            if test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8792/)" = 404; then break; fi
+            sleep 1
+          done
+          curl -fsS --max-time 30 -X POST http://127.0.0.1:8792/test/timed >/tmp/rc12-stop-result.json
+          node -e 'const r=require("/tmp/rc12-stop-result.json");if(r.state!=="STOP"||r.completed!==0)throw Error(JSON.stringify(r));console.log("RC12_ENTRY_STOP_PASS",JSON.stringify(r))'
+          kill "$pid"; wait "$pid" || true
+          "$w" d1 execute DB --local --config "$cfg" --json --command "$sql" >/tmp/rc12-stop-after.json
+          node -e 'const a=require("/tmp/rc12-stop-before.json")[0].results,b=require("/tmp/rc12-stop-after.json")[0].results;if(a.length!==1||JSON.stringify(a)!==JSON.stringify(b))throw Error("STOP mutation");console.log("RC12_ENTRY_STOP_PERSISTENCE_PASS",a[0].revision)'

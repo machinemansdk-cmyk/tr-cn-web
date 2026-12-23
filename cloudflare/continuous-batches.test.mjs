@@ -42,3 +42,21 @@ test('partial progress on HOLD is preserved',async()=>{
 test('invalid pacing rejected',async()=>{
  await assert.rejects(runContinuousBatches({checkControl:run,runBatch:good,intervalMs:0}),TypeError);
 });
+
+test('idle polls resume work after paced wait',async()=>{
+ const events=[];let calls=0;
+ const r=await runContinuousBatches({maxBatches:2,intervalMs:1000,checkControl:async()=> 'RUN',sleep:async ms=>events.push(ms),runBatch:async()=>++calls===1?{state:'IDLE',completed:0}:{state:'COMPLETE',completed:1}});
+ assert.deepEqual(r,{state:'COMPLETE',batches:2,completed:1});
+ assert.deepEqual(events,[1000]);
+});
+test('bounded idle polls do not inflate research count',async()=>{
+ let calls=0,waits=0;
+ const r=await runContinuousBatches({maxBatches:3,intervalMs:1000,checkControl:async()=> 'RUN',sleep:async()=>{waits++;},runBatch:async()=>{calls++;return {state:'IDLE',completed:0};}});
+ assert.deepEqual(r,{state:'IDLE',batches:3,completed:0});
+ assert.equal(calls,3);assert.equal(waits,2);
+});
+test('STOP during idle wait prevents another batch',async()=>{
+ let stopped=false,calls=0;
+ const r=await runContinuousBatches({maxBatches:3,intervalMs:1000,checkControl:async()=>stopped?'STOP':'RUN',sleep:async()=>{stopped=true;},runBatch:async()=>{calls++;return {state:'IDLE',completed:0};}});
+ assert.deepEqual(r,{state:'STOP',batches:1,completed:0});assert.equal(calls,1);
+});

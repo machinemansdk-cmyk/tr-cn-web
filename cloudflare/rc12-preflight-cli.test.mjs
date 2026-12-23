@@ -20,3 +20,16 @@ for(const [name,mode,expected] of [['valid synthetic input','valid',0],['missing
  assert.equal(r.status,expected,r.stderr);assert.equal(JSON.parse(r.stdout).state,expected===0?'PREFLIGHT_PASS':'HOLD');
  });
 }
+
+test('actual repository TOML candidate rejects placeholder database',()=>{
+ const candidatePath=fileURLToPath(new URL('./wrangler.cloud-candidate.toml',import.meta.url));
+ const productionPath=fileURLToPath(new URL('./wrangler.toml',import.meta.url));
+ const r=spawnSync(process.execPath,[cli,candidatePath,productionPath],{env:{...process.env,RC12_VERIFIED_DATABASE_ID:'00000000-0000-4000-8000-000000000001'},encoding:'utf8'});
+ assert.equal(r.status,1,r.stderr);
+ const result=JSON.parse(r.stdout);
+ assert.equal(result.state,'HOLD');
+ assert.equal(result.checks.isolatedDatabase,false);
+ assert.equal(result.checks.isolatedWorker,true);
+ assert.equal(result.checks.privateCandidate,true);
+ assert.equal(result.checks.researchDisabled,true);
+});

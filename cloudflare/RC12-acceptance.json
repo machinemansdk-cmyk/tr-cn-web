@@ -193,5 +193,25 @@
     "scope": "isolated local D1, two independent managed Worker batches",
     "longTermUnattendedVerified": false,
     "productionDeploymentPerformed": false
+  },
+  "crossBatchStopVerified": {
+    "sourceCommit": "59fc7e8cedc32bfb2b3ab88d21dbf52e34c33fff",
+    "testCommit": "cd5d9b5b11542c81c1eae52f2444059c7c171412",
+    "failedIntegrationRun": 51427340520,
+    "candidateRun": 51427994154,
+    "candidateJob": 158913215363,
+    "integrationRun": 51427994189,
+    "integrationJob": 158913215395,
+    "regressionPassed": 112,
+    "regressionFailed": 0,
+    "regressionSkipped": 0,
+    "integrationPassMarkers": 33,
+    "state": "STOP",
+    "batches": 1,
+    "completed": 1,
+    "revision": 1,
+    "taskUnchanged": true,
+    "scope": "isolated local D1, persisted STOP between independent managed Worker batches",
+    "productionDeploymentPerformed": false
   }
 }

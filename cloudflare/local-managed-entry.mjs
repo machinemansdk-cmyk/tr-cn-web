@@ -1,4 +1,5 @@
 import {runCycles} from './timed-cycle.mjs';
+import {runContinuousBatches} from './continuous-batches.mjs';
 import {withLocalWorker} from './local-worker-manager.mjs';
 import {runLocalRecoveryParent} from './local-recovery-parent.mjs';
 import {pathToFileURL} from 'node:url';
@@ -31,4 +32,14 @@ export async function runManagedLocalCycles({persist,port=8802,signal,maxCycles=
   if(r.state==='COMPLETE'&&r.result?.completed===1)return {state:'COMPLETE',completed:1};
   return {state:'HOLD',completed:0};
  }})});
+}
+
+ // Explicit opt-in; each batch owns and verifies its own local Worker.
+export async function runManagedContinuous({persist,port=8802,signal,maxCycles=3,intervalMs=60000,maxBatches=Infinity}={}){
+ if(process.env.RC12_LOCAL_ONLY!=='true'||typeof persist!=='string'||!persist||!Number.isInteger(port)||port<1024||port>65535||!Number.isSafeInteger(maxCycles)||maxCycles<1||maxCycles>100)return {state:'HOLD',batches:0,completed:0};
+ return runContinuousBatches({signal,intervalMs,maxBatches,
+  // Each managed batch checks durable STOP through its authenticated Worker before executing.
+  checkControl:async()=>signal?.aborted?'STOP':'RUN',
+  runBatch:({signal})=>runManagedLocalCycles({persist,port,signal,maxCycles})
+ });
 }

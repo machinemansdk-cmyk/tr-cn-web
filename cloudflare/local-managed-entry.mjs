@@ -15,7 +15,12 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
   const options={persist:process.argv[2],port:process.argv[3]===undefined?8802:Number(process.argv[3]),signal:controller.signal};
   const count=process.argv[4]===undefined?null:Number(process.argv[4]);
-  const result=count===null?await runManagedLocalResearch(options):
+  const continuous=process.argv[4]==='continuous';
+  const batchSize=process.argv[5]===undefined?3:Number(process.argv[5]);
+  const intervalMs=process.argv[6]===undefined?60000:Number(process.argv[6]);
+  const maxBatches=process.argv[7]===undefined?Infinity:Number(process.argv[7]);
+  const validContinuous=Number.isSafeInteger(batchSize)&&batchSize>=1&&batchSize<=100&&Number.isSafeInteger(intervalMs)&&intervalMs>=1000&&intervalMs<=300000&&(maxBatches===Infinity||(Number.isSafeInteger(maxBatches)&&maxBatches>=1));
+  const result=continuous?(validContinuous?await runManagedContinuous({...options,maxCycles:batchSize,intervalMs,maxBatches}):{state:'HOLD',completed:0}):count===null?await runManagedLocalResearch(options):
    Number.isSafeInteger(count)&&count>=1&&count<=100?await runManagedLocalCycles({...options,maxCycles:count}):{state:'HOLD',completed:0};
   console.log(JSON.stringify(result));
   process.exitCode=result.state==='COMPLETE'?0:result.state==='STOP'?2:1;

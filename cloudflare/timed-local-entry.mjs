@@ -1,3 +1,4 @@
+import {runCycles} from './timed-cycle.mjs';
 import {runTimed} from './timed-runner.mjs';
 import {tick} from './tick.mjs';
 
@@ -9,4 +10,10 @@ export async function runLocalResearch(env,{intervalMs=10000,maxTicks=2,signal,s
     signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
     transport:async()=>{throw Error('External transport disabled in local acceptance');}
   })});
+}
+
+// Reuse the same isolated D1 binding across bounded cycles; never reset task state.
+export async function runLocalResearchCycles(env,{maxCycles=3,intervalMs=10000,maxTicks=2,signal,sleep}={}){
+  if(env?.RC12_LOCAL_ONLY !== 'true' || !env.DB) return {state:'HOLD',cycles:0,completed:0};
+  return runCycles({maxCycles,signal,runCycle:()=>runLocalResearch(env,{intervalMs,maxTicks,signal,sleep})});
 }

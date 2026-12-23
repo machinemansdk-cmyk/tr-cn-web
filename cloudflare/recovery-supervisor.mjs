@@ -10,7 +10,7 @@ export async function superviseRecovery({run,checkControl,maxRestarts=2,signal,s
     if(control!=='RUN')return {state:'HOLD',restarts};
     try{
       const result=await run({signal});
-      return {state:result?.state==='COMPLETE'?'COMPLETE':result?.state==='STOP'?'STOP':'HOLD',restarts,result};
+      return {state:signal?.aborted?'STOP':result?.state==='COMPLETE'?'COMPLETE':result?.state==='STOP'?'STOP':result?.state==='IDLE'&&Number.isSafeInteger(result.completed)&&result.completed>=0?'IDLE':'HOLD',restarts,result};
     }catch(error){
       if(signal?.aborted)return {state:'STOP',restarts};
       if(error?.code!=='RETRYABLE_STARTUP_FAILURE'||restarts>=maxRestarts)return {state:'HOLD',restarts};

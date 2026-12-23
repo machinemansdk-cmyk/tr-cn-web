@@ -2,7 +2,7 @@ name: RC12 real local D1 timed integration
 on:
   push:
     branches: [web-rc12-cloud-scheduled-acceptance]
-    paths: ['.github/workflows/rc12-timed-integration.yml','cloudflare/timed-integration-worker.mjs','cloudflare/wrangler.timed-integration.toml','cloudflare/timed-local-entry.mjs','cloudflare/timed-runner.mjs','cloudflare/timed-cycle.mjs','cloudflare/recovery-supervisor.mjs','cloudflare/control.mjs','cloudflare/local-worker-manager.mjs','cloudflare/local-managed-entry.mjs','cloudflare/local-process-supervisor.mjs','cloudflare/local-recovery-parent.mjs','cloudflare/local-recovery-child.mjs']
+    paths: ['.github/workflows/rc12-timed-integration.yml','cloudflare/timed-integration-worker.mjs','cloudflare/wrangler.timed-integration.toml','cloudflare/timed-local-entry.mjs','cloudflare/timed-runner.mjs','cloudflare/timed-cycle.mjs','cloudflare/recovery-supervisor.mjs','cloudflare/control.mjs','cloudflare/local-worker-manager.mjs','cloudflare/local-worker-manager.test.mjs','cloudflare/local-managed-entry.mjs','cloudflare/local-process-supervisor.mjs','cloudflare/local-recovery-parent.mjs','cloudflare/local-recovery-child.mjs']
 permissions:
   contents: read
 jobs:
@@ -15,6 +15,9 @@ jobs:
         with:
           node-version: '22'
       - run: npm install --no-save --package-lock=false wrangler@4.177.0
+      - name: Reject foreign Worker on occupied port
+        working-directory: cloudflare
+        run: node --test local-worker-manager.test.mjs
       - working-directory: cloudflare
         run: |
           set -euo pipefail

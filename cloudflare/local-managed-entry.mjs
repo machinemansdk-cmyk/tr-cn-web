@@ -23,7 +23,8 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const result=continuous?(validContinuous?await runManagedContinuous({...options,maxCycles:batchSize,intervalMs,maxBatches}):{state:'HOLD',completed:0}):count===null?await runManagedLocalResearch(options):
    Number.isSafeInteger(count)&&count>=1&&count<=100?await runManagedLocalCycles({...options,maxCycles:count}):{state:'HOLD',completed:0};
   console.log(JSON.stringify(result));
-  process.exitCode=result.state==='COMPLETE'?0:result.state==='STOP'?2:1;
+  // A bounded idle run is a normal exit; JSON retains the distinction from completed work.
+  process.exitCode=result.state==='COMPLETE'||result.state==='IDLE'?0:result.state==='STOP'?2:1;
  }finally{
   process.removeListener('SIGINT',stop);
   process.removeListener('SIGTERM',stop);

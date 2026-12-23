@@ -469,3 +469,33 @@ jobs:
             console.log('RC12_EARLY_STOP_PASS',JSON.stringify({...result,responseMs,taskUnchanged:true}));
           }finally{clearTimeout(timer);clearTimeout(watchdog);db.close();}
           JS
+
+      - name: Verify managed recovery after temporary local D1 unavailability
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          persist="$RUNNER_TEMP/rc12-wait-recovery-d1"
+          w=../node_modules/.bin/wrangler
+          "$w" d1 execute DB --local --persist-to "$persist" --config wrangler.timed-integration.toml --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config wrangler.timed-integration.toml --file scheduled-test-seed.sql
+          RC12_LOCAL_ONLY=true node --input-type=module - "$persist" <<'JS'
+          import assert from 'node:assert/strict';
+          import {renameSync} from 'node:fs';
+          import {runManagedContinuous} from './local-managed-entry.mjs';
+          import {readLocalControl} from './local-readonly-control.mjs';
+          const persist=process.argv[2],hidden=persist+'.unavailable';
+          let waits=0,moved=false;
+          try{
+            const result=await runManagedContinuous({persist,port:8809,maxCycles:1,intervalMs:1000,maxBatches:2,sleep:async ms=>{
+              assert.equal(ms,1000);
+              if(++waits===1){assert.equal(readLocalControl(persist),'RUN');renameSync(persist,hidden);moved=true;assert.equal(readLocalControl(persist),'HOLD');}
+              else if(waits===2){renameSync(hidden,persist);moved=false;assert.equal(readLocalControl(persist),'RUN');}
+              else assert.fail('Unexpected retry');
+            }});
+            assert.equal(waits,2);
+            assert.deepEqual(result,{state:'COMPLETE',batches:2,completed:2});
+            console.log('RC12_WAIT_RECOVERY_PASS',JSON.stringify({...result,waits}));
+          }finally{if(moved)renameSync(hidden,persist);}
+          JS
+          "$w" d1 execute DB --local --persist-to "$persist" --config wrangler.timed-integration.toml --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/rc12-wait-recovery.json
+          node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-wait-recovery.json")[0].results[0];a.equal(r.revision,2);a.equal(r.state,"lead_review_pending");console.log("RC12_WAIT_RECOVERY_D1_PASS",JSON.stringify(r))'

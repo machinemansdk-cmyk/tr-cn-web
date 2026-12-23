@@ -15,7 +15,7 @@ jobs:
           node-version: '22'
       - name: Install pinned TOML parser
         run: npm install --prefix cloudflare --no-save --package-lock=false --ignore-scripts @iarna/toml@2.2.5
-      - run: node --test cloudflare/store.test.mjs server/integration.test.cjs cloudflare/rc12-deploy-preflight.test.mjs cloudflare/rc12-preflight-cli.test.mjs cloudflare/timed-runner.test.mjs cloudflare/timed-local-entry.test.mjs cloudflare/timed-cycle.test.mjs cloudflare/recovery-supervisor.test.mjs cloudflare/local-process-supervisor.test.mjs cloudflare/local-recovery-child.test.mjs cloudflare/local-recovery-parent.test.mjs cloudflare/continuous-batches.test.mjs cloudflare/local-readonly-control.test.mjs cloudflare/local-control-identity-anchor.test.mjs cloudflare/local-control-identity-init.test.mjs
+      - run: node --test cloudflare/store.test.mjs server/integration.test.cjs cloudflare/rc12-deploy-preflight.test.mjs cloudflare/rc12-preflight-cli.test.mjs cloudflare/timed-runner.test.mjs cloudflare/timed-local-entry.test.mjs cloudflare/timed-cycle.test.mjs cloudflare/recovery-supervisor.test.mjs cloudflare/local-process-supervisor.test.mjs cloudflare/local-recovery-child.test.mjs cloudflare/local-recovery-parent.test.mjs cloudflare/continuous-batches.test.mjs cloudflare/local-readonly-control.test.mjs cloudflare/local-control-identity-anchor.test.mjs cloudflare/local-control-identity-init.test.mjs cloudflare/local-control-hold-latch.test.mjs
       - name: Verify actual candidate deployment gate remains closed
         run: |
           set +e

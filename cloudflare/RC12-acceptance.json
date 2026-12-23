@@ -141,5 +141,18 @@
     "taskState": "lead_review_pending",
     "scope": "isolated local D1 with managed Worker and child processes",
     "productionDeploymentPerformed": false
+  },
+  "ambiguousExecutionVerified": {
+    "sourceCommit": "ba6a7d353692b6771c5fcbc435e130b4e4d0159b",
+    "fixCommit": "06be172d5bd975f3f33f787995efaeadd22e4086",
+    "integrationRun": 51418508668,
+    "integrationJob": 158880692268,
+    "passMarkers": 30,
+    "calls": 1,
+    "state": "HOLD",
+    "revision": 1,
+    "taskState": "awaiting_source_verification",
+    "scope": "isolated local D1 simulated exception after durable write",
+    "productionDeploymentPerformed": false
   }
 }

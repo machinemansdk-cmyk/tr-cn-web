@@ -1,0 +1,35 @@
+import {spawn} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
+
+// Own only the local test Worker; never deploy or modify durable control.
+export async function withLocalWorker({persist,port=8802,signal,run}={}){
+ if(process.env.RC12_LOCAL_ONLY!=='true'||typeof persist!=='string'||!persist||!Number.isInteger(port)||port<1024||port>65535||typeof run!=='function')return {state:'HOLD'};
+ if(signal?.aborted)return {state:'STOP'};
+ const baseUrl='http://127.0.0.1:'+port+'/';
+ const cwd=fileURLToPath(new URL('.',import.meta.url));
+ const executable=fileURLToPath(new URL('../node_modules/wrangler/bin/wrangler.js',import.meta.url));
+ const child=spawn(process.execPath,[executable,'dev','--local','--persist-to',persist,'--config','wrangler.timed-integration.toml','--ip','127.0.0.1','--port',String(port)],{cwd,shell:false,stdio:'ignore'});
+ let failed=false;
+ const closed=new Promise(resolve=>{child.once('error',()=>{failed=true;resolve();});child.once('close',()=>{failed=true;resolve();});});
+ try{
+  for(let i=0;i<30;i++){
+   if(signal?.aborted)return {state:'STOP'};
+   if(failed)return {state:'HOLD'};
+   try{
+    const r=await fetch(baseUrl+'test/control',{redirect:'error',signal:AbortSignal.timeout(1000)});
+    if(r.ok){
+     const data=await r.json();
+     if(data.state==='STOP')return {state:'STOP'};
+     if(data.state==='RUN'&&!failed&&!signal?.aborted)return await run({baseUrl,signal});
+    }
+   }catch(error){if(signal?.aborted)return {state:'STOP'};}
+   await delay(1000);
+  }
+  return {state:'HOLD'};
+ }finally{
+  if(!failed)child.kill();
+  await Promise.race([closed,delay(3000)]);
+  if(!failed)child.kill('SIGKILL');
+ }
+}

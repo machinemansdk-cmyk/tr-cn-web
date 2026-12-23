@@ -1,4 +1,4 @@
-import {readLocalControl} from './local-readonly-control.mjs';
+import {readLocalControlSnapshot} from './local-readonly-control.mjs';
 import {runCycles} from './timed-cycle.mjs';
 import {runContinuousBatches} from './continuous-batches.mjs';
 import {withLocalWorker} from './local-worker-manager.mjs';
@@ -45,11 +45,23 @@ export async function runManagedLocalCycles({persist,port=8802,signal,maxCycles=
  // Explicit opt-in; each batch owns and verifies its own local Worker.
 export async function runManagedContinuous({persist,port=8802,signal,maxCycles=3,intervalMs=60000,maxBatches=Infinity,sleep}={}){
  if(process.env.RC12_LOCAL_ONLY!=='true'||typeof persist!=='string'||!persist||!Number.isInteger(port)||port<1024||port>65535||!Number.isSafeInteger(maxCycles)||maxCycles<1||maxCycles>100)return {state:'HOLD',batches:0,completed:0};
+ const initial=readLocalControlSnapshot(persist);
+ if(signal?.aborted||initial.state==='STOP')return {state:'STOP',batches:0,completed:0};
+ if(initial.state!=='RUN'||!initial.identity)return {state:'HOLD',batches:0,completed:0};
+ const identity=initial.identity;
+ let identityLost=false;
+ const check=()=>{
+  if(signal?.aborted)return 'STOP';
+  const current=readLocalControlSnapshot(persist);
+  if(current.identity&&(current.identity.path!==identity.path||current.identity.dev!==identity.dev||current.identity.ino!==identity.ino))identityLost=true;
+  if(current.state==='STOP')return 'STOP';
+  return identityLost?'HOLD':current.state;
+ };
  return runContinuousBatches({signal,intervalMs,maxBatches,sleep,
   waitReadRetries:2,
-  checkDuringWait:async()=>signal?.aborted?'STOP':readLocalControl(persist),
+  checkDuringWait:async()=>check(),
   // Each managed batch checks durable STOP through its authenticated Worker before executing.
-  checkControl:async()=>signal?.aborted?'STOP':'RUN',
+  checkControl:async()=>check(),
   runBatch:async({signal})=>{
    const batch=await runManagedLocalCycles({persist,port,signal,maxCycles});
    // Worker readiness can return STOP before any cycle has started.

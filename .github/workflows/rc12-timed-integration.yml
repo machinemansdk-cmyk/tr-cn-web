@@ -2,7 +2,7 @@ name: RC12 real local D1 timed integration
 on:
   push:
     branches: [web-rc12-cloud-scheduled-acceptance]
-    paths: ['.github/workflows/rc12-timed-integration.yml','cloudflare/timed-integration-worker.mjs','cloudflare/wrangler.timed-integration.toml','cloudflare/timed-local-entry.mjs','cloudflare/timed-runner.mjs']
+    paths: ['.github/workflows/rc12-timed-integration.yml','cloudflare/timed-integration-worker.mjs','cloudflare/wrangler.timed-integration.toml','cloudflare/timed-local-entry.mjs','cloudflare/timed-runner.mjs','cloudflare/timed-cycle.mjs']
 permissions:
   contents: read
 jobs:
@@ -55,3 +55,24 @@ jobs:
           kill "$pid"; wait "$pid" || true
           "$w" d1 execute DB --local --config "$cfg" --json --command "$sql" >/tmp/rc12-stop-after.json
           node -e 'const a=require("/tmp/rc12-stop-before.json")[0].results,b=require("/tmp/rc12-stop-after.json")[0].results;if(a.length!==1||JSON.stringify(a)!==JSON.stringify(b))throw Error("STOP mutation");console.log("RC12_ENTRY_STOP_PERSISTENCE_PASS",a[0].revision)'
+      - name: Verify automatic cycle continuation in fresh local D1
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-cycle-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file scheduled-test-seed.sql
+          "$w" dev --local --persist-to "$persist" --config "$cfg" --ip 127.0.0.1 --port 8793 >/tmp/rc12-cycle.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc12-cycle.log' EXIT
+          for i in $(seq 1 60); do
+            if test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8793/)" = 404; then break; fi
+            sleep 1
+          done
+          curl -fsS --max-time 60 -X POST http://127.0.0.1:8793/test/cycles >/tmp/rc12-cycles.json
+          node -e 'const r=require("/tmp/rc12-cycles.json");if(r.state!=="COMPLETE"||r.cycles!==2||r.completed!==2)throw Error(JSON.stringify(r));console.log("RC12_CYCLES_PASS",JSON.stringify(r))'
+          kill "$pid"; wait "$pid" || true
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/rc12-cycle-db.json
+          node -e 'const r=require("/tmp/rc12-cycle-db.json")[0].results[0];if(r.revision!==2||r.state!=="lead_review_pending")throw Error(JSON.stringify(r));console.log("RC12_CYCLES_D1_PASS",JSON.stringify(r))'

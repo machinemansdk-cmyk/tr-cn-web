@@ -12,7 +12,8 @@ export async function superviseLocalProcess({script,args=[],checkControl,signal,
       child.once('close',(code,terminationSignal)=>resolve({code,terminationSignal}));
     });
     if(signal?.aborted)return {state:'STOP'};
-    if(outcome.code===0)return {state:'COMPLETE'};
+    // Exit zero is emitted by the recovery child only after exactly one completed cycle.
+    if(outcome.code===0)return {state:'COMPLETE',completed:1};
     // Dedicated startup failure exit code; unknown crashes are held for safety.
     if(outcome.code===75&&!outcome.terminationSignal)throw Object.assign(new Error('Retryable child startup failure'),{code:'RETRYABLE_STARTUP_FAILURE'});
     return {state:'HOLD'};

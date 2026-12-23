@@ -1,0 +1,26 @@
+{
+  "source_commit": "c63070ebf0b5100a463e00b47b8a0f23deb0c28a",
+  "run_id": 51391356246,
+  "job_id": 158786532112,
+  "tests": {
+    "passed": 43,
+    "failed": 0,
+    "skipped": 0
+  },
+  "verified_files": [
+    "README.md",
+    "SOURCE-COMMIT.txt",
+    "worker.js",
+    "worker.js.map"
+  ],
+  "artifact": {
+    "id": 17688445468,
+    "bytes": 50467,
+    "sha256": "8fc632ea35ecedd193bec653e9122326fbdc80bc3d2b64b2a478fc30ce7f8e00",
+    "expires_at": "2026-12-30T17:13:22Z",
+    "digest_source": "GitHub artifact metadata; not independently downloaded"
+  },
+  "mode": "dry-run",
+  "production_deployed": false,
+  "real_periodic_runtime_verified": false
+}

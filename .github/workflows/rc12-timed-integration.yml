@@ -2,7 +2,7 @@ name: RC12 real local D1 timed integration
 on:
   push:
     branches: [web-rc12-cloud-scheduled-acceptance]
-    paths: ['.github/workflows/rc12-timed-integration.yml','cloudflare/timed-integration-worker.mjs','cloudflare/wrangler.timed-integration.toml','cloudflare/timed-local-entry.mjs','cloudflare/timed-runner.mjs','cloudflare/timed-cycle.mjs','cloudflare/recovery-supervisor.mjs','cloudflare/control.mjs']
+    paths: ['.github/workflows/rc12-timed-integration.yml','cloudflare/timed-integration-worker.mjs','cloudflare/wrangler.timed-integration.toml','cloudflare/timed-local-entry.mjs','cloudflare/timed-runner.mjs','cloudflare/timed-cycle.mjs','cloudflare/recovery-supervisor.mjs','cloudflare/control.mjs','cloudflare/local-worker-manager.mjs','cloudflare/local-managed-entry.mjs','cloudflare/local-process-supervisor.mjs','cloudflare/local-recovery-parent.mjs','cloudflare/local-recovery-child.mjs']
 permissions:
   contents: read
 jobs:
@@ -276,3 +276,31 @@ jobs:
           node -e 'const r=require("/tmp/managed-cycles-result.json");if(r.state!=="COMPLETE"||r.cycles!==2||r.completed!==2)throw Error(JSON.stringify(r));console.log("RC12_MANAGED_CYCLES_PASS",JSON.stringify(r))'
           "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/managed-cycles-db.json
           node -e 'const r=require("/tmp/managed-cycles-db.json")[0].results[0];if(r.revision!==2||r.state!=="lead_review_pending")throw Error(JSON.stringify(r));console.log("RC12_MANAGED_CYCLES_D1_PASS",JSON.stringify(r))'
+
+      - name: Verify ambiguous execution never retries
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-ambiguous-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file scheduled-test-seed.sql
+          RC12_LOCAL_ONLY=true node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {withLocalWorker} from './local-worker-manager.mjs';
+          let calls=0;
+          const result=await withLocalWorker({persist:process.env.RUNNER_TEMP+'/rc12-ambiguous-d1',port:8804,run:async({baseUrl})=>{
+            calls++;
+            const response=await fetch(baseUrl+'test/cycle-once',{method:'POST',signal:AbortSignal.timeout(30000)});
+            assert.equal(response.ok,true);
+            const body=await response.json();
+            assert.equal(body.completed,1);
+            throw Error('Simulated failure after durable write');
+          }});
+          assert.equal(calls,1);
+          assert.equal(result.state,'HOLD');
+          console.log('RC12_AMBIGUOUS_EXECUTION_PASS',JSON.stringify({calls,...result}));
+          JS
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/ambiguous-db.json
+          node -e 'const r=require("/tmp/ambiguous-db.json")[0].results[0];if(r.revision!==1||r.state!=="awaiting_source_verification")throw Error(JSON.stringify(r));console.log("RC12_AMBIGUOUS_D1_PASS",JSON.stringify(r))'

@@ -14,6 +14,8 @@ export async function runChildCycle({baseUrl,fetcher=fetch,signal}={}){
     const response=await fetcher(new URL('/test/cycle-once',url),{method:'POST',redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(30000)]):AbortSignal.timeout(30000)});
     if(!response.ok)return 1;
     const result=await response.json();
+    // Exit 10 is reserved for an explicit, zero-progress idle cycle; never retry ambiguous writes.
+    if(result.state==='IDLE'&&result.completed===0&&result.cycles===0)return 10;
     return result.state==='COMPLETE'&&result.completed===1&&result.cycles===1?0:1;
   }catch{return 1;}
 }

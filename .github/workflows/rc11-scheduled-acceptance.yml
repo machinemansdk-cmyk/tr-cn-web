@@ -36,3 +36,9 @@ jobs:
             sleep 1
           done
           grep -q '"state":"awaiting_source_verification"' /tmp/rc11-worker.log
+      - name: Verify persisted task after Worker shutdown
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          ../node_modules/.bin/wrangler d1 execute DB --local --config wrangler.scheduled-test.toml --json --command "SELECT revision,json_extract(body,'$.state') AS state,json_extract(body,'$.dossier.status') AS dossier_status FROM tasks WHERE id='rc11-scheduled-fixture'" > /tmp/rc11-persisted.json
+          node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/rc11-persisted.json","utf8"))[0].results[0]; if(r.revision!==1||r.state!=="awaiting_source_verification"||r.dossier_status!=="unverified")throw Error(JSON.stringify(r)); console.log("RC11_PERSISTENCE_PASS",JSON.stringify(r))'

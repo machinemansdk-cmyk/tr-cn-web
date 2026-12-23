@@ -304,5 +304,20 @@
     "taskState": "lead_review_pending",
     "scope": "Isolated local D1; simulated wait and temporary directory rename; replacement identity unverified",
     "productionDeploymentPerformed": false
+  },
+  "replacementIdentityVerified": {
+    "sourceCommit": "871933e75fbee31df5e04ef9fc643eb2b309640f",
+    "candidateRun": 51453636343,
+    "integrationRun": 51453636248,
+    "integrationJob": 159001108721,
+    "state": "HOLD",
+    "batches": 1,
+    "completed": 1,
+    "waits": 3,
+    "revision": 1,
+    "taskState": "awaiting_source_verification",
+    "originalRecoveryAlsoPassed": true,
+    "scope": "Isolated local D1, simulated wait, copied replacement then restored original; latch within one process only",
+    "productionDeploymentPerformed": false
   }
 }

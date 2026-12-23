@@ -13,6 +13,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install pinned TOML parser
+        run: npm install --prefix cloudflare --no-save --package-lock=false --ignore-scripts @iarna/toml@2.2.5
       - run: node --test cloudflare/store.test.mjs server/integration.test.cjs cloudflare/rc12-deploy-preflight.test.mjs cloudflare/rc12-preflight-cli.test.mjs
       - name: Build actual Worker bundle without deployment
         run: npx --yes wrangler@4.177.0 deploy --dry-run --config cloudflare/wrangler.cloud-candidate.toml --outdir "$RUNNER_TEMP/trcn-worker"

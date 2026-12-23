@@ -499,3 +499,41 @@ jobs:
           JS
           "$w" d1 execute DB --local --persist-to "$persist" --config wrangler.timed-integration.toml --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/rc12-wait-recovery.json
           node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-wait-recovery.json")[0].results[0];a.equal(r.revision,2);a.equal(r.state,"lead_review_pending");console.log("RC12_WAIT_RECOVERY_D1_PASS",JSON.stringify(r))'
+
+      - name: Verify replacement D1 cannot resume managed batches
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          persist="$RUNNER_TEMP/rc12-replacement-d1"
+          w=../node_modules/.bin/wrangler
+          "$w" d1 execute DB --local --persist-to "$persist" --config wrangler.timed-integration.toml --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config wrangler.timed-integration.toml --file scheduled-test-seed.sql
+          RC12_LOCAL_ONLY=true node --input-type=module - "$persist" <<'JS'
+          import assert from 'node:assert/strict';
+          import {renameSync,cpSync,rmSync} from 'node:fs';
+          import {runManagedContinuous} from './local-managed-entry.mjs';
+          import {readLocalControlSnapshot} from './local-readonly-control.mjs';
+          const persist=process.argv[2],hidden=persist+'.original';
+          const original=readLocalControlSnapshot(persist);
+          assert.equal(original.state,'RUN');
+          let waits=0,moved=false;
+          try{
+            const result=await runManagedContinuous({persist,port:8810,maxCycles:1,intervalMs:1000,maxBatches:2,sleep:async ms=>{
+              assert.equal(ms,1000);
+              if(++waits===1){
+                renameSync(persist,hidden);moved=true;cpSync(hidden,persist,{recursive:true});
+                const replacement=readLocalControlSnapshot(persist);
+                assert.equal(replacement.state,'RUN');
+                assert.notDeepEqual(replacement.identity,original.identity);
+              }else if(waits===2){
+                rmSync(persist,{recursive:true,force:true});renameSync(hidden,persist);moved=false;
+                assert.deepEqual(readLocalControlSnapshot(persist),original);
+              }
+            }});
+            assert.equal(waits,3);
+            assert.deepEqual(result,{state:'HOLD',batches:1,completed:1});
+            console.log('RC12_REPLACEMENT_HOLD_PASS',JSON.stringify({...result,waits}));
+          }finally{if(moved){rmSync(persist,{recursive:true,force:true});renameSync(hidden,persist);}}
+          JS
+          "$w" d1 execute DB --local --persist-to "$persist" --config wrangler.timed-integration.toml --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/rc12-replacement.json
+          node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-replacement.json")[0].results[0];a.equal(r.revision,1);a.equal(r.state,"awaiting_source_verification");console.log("RC12_REPLACEMENT_D1_PASS",JSON.stringify(r))'

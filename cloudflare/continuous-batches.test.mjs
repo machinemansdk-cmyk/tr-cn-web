@@ -89,3 +89,28 @@ test('database disappears during paced wait and prevents another batch',async()=
   rmSync(root,{recursive:true,force:true});
  }
 });
+
+test('bounded wait read recovery resumes only after RUN',async()=>{
+ let calls=0,checks=0;const waits=[];
+ const r=await runContinuousBatches({intervalMs:1000,maxBatches:2,waitReadRetries:2,checkControl:run,
+  checkDuringWait:async()=>++checks===1?'HOLD':'RUN',
+  sleep:async ms=>waits.push(ms),runBatch:async()=>{calls++;return good();}});
+ assert.deepEqual(r,{state:'COMPLETE',batches:2,completed:4});
+ assert.equal(calls,2);assert.equal(checks,2);assert.deepEqual(waits,[1000,1000]);
+});
+test('persistent wait read failure exhausts bounded retries without executing',async()=>{
+ let calls=0,checks=0;
+ const r=await runContinuousBatches({intervalMs:1000,maxBatches:2,waitReadRetries:2,checkControl:run,
+  checkDuringWait:async()=>{checks++;throw Error('read failure');},
+  sleep:async()=>{},runBatch:async()=>{calls++;return good();}});
+ assert.deepEqual(r,{state:'HOLD',batches:1,completed:2});
+ assert.equal(calls,1);assert.equal(checks,3);
+});
+test('STOP during wait read recovery prevents further execution',async()=>{
+ let calls=0,checks=0;
+ const r=await runContinuousBatches({intervalMs:1000,maxBatches:2,waitReadRetries:5,checkControl:run,
+  checkDuringWait:async()=>++checks===1?'HOLD':'STOP',
+  sleep:async()=>{},runBatch:async()=>{calls++;return good();}});
+ assert.deepEqual(r,{state:'STOP',batches:1,completed:2});
+ assert.equal(calls,1);assert.equal(checks,2);
+});

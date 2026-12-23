@@ -263,3 +263,16 @@ jobs:
           node -e 'const r=require("/tmp/managed-result.json");if(r.state!=="COMPLETE")throw Error(JSON.stringify(r));console.log("RC12_MANAGED_ENTRY_PASS",JSON.stringify(r))'
           "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/managed-db.json
           node -e 'const r=require("/tmp/managed-db.json")[0].results[0];if(r.revision!==1||r.state!=="awaiting_source_verification")throw Error(JSON.stringify(r));console.log("RC12_MANAGED_D1_PASS",JSON.stringify(r))'
+      - name: Verify managed continuous cycles
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-managed-cycles-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file scheduled-test-seed.sql
+          RC12_LOCAL_ONLY=true node local-managed-entry.mjs "$persist" 8803 2 >/tmp/managed-cycles-result.json
+          node -e 'const r=require("/tmp/managed-cycles-result.json");if(r.state!=="COMPLETE"||r.cycles!==2||r.completed!==2)throw Error(JSON.stringify(r));console.log("RC12_MANAGED_CYCLES_PASS",JSON.stringify(r))'
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/managed-cycles-db.json
+          node -e 'const r=require("/tmp/managed-cycles-db.json")[0].results[0];if(r.revision!==2||r.state!=="lead_review_pending")throw Error(JSON.stringify(r));console.log("RC12_MANAGED_CYCLES_D1_PASS",JSON.stringify(r))'

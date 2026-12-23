@@ -1,0 +1,31 @@
+name: Turkish recycling legal entity discovery
+on:
+  push:
+    branches: [cloudflare-worker]
+    paths: ['.github/workflows/turkish-recycling-discovery.yml']
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Bounded public registry name search
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {discoverCompanies} from './cloudflare/company-discovery.mjs';
+          let calls=0;
+          const result=await discoverCompanies('Alüminyum Geri Dönüşüm',{transport:async(u,o)=>{
+            calls++;assert.equal(new URL(u).hostname,'api.gleif.org');
+            const r=await fetch(u,o);console.log('HTTP',r.status);return r;
+          }});
+          console.log('TURKISH_RECYCLING_CANDIDATES',JSON.stringify(result));
+          assert.equal(calls,1);assert.equal(result.state,'received');
+          assert.ok(result.candidates.length<=10);
+          assert.ok(result.candidates.every(x=>!x.identityVerified&&!x.tradeRoleVerified&&!x.outreachAllowed));
+          JS

@@ -128,5 +128,18 @@
     "taskState": "awaiting_source_verification",
     "scope": "local Worker initially unavailable then started by test callback",
     "productionDeploymentPerformed": false
+  },
+  "managedCyclesVerified": {
+    "sourceCommit": "62871cd6adca894cb98bb1c22dd1a56fa8191fac",
+    "integrationRun": 51416287288,
+    "integrationJob": 158873058748,
+    "passMarkers": 28,
+    "state": "COMPLETE",
+    "cycles": 2,
+    "completed": 2,
+    "revision": 2,
+    "taskState": "lead_review_pending",
+    "scope": "isolated local D1 with managed Worker and child processes",
+    "productionDeploymentPerformed": false
   }
 }

@@ -8,6 +8,7 @@ export async function runTimed({tick, intervalMs = 10000, maxTicks = 2, signal, 
     if (signal?.aborted) return {state:'STOP', completed};
     const result = await tick();
     if (result?.state === 'STOP' || result?.state === 'HOLD') return {state:result.state, completed};
+    if (result?.state === 'idle' || result?.state === 'IDLE') return {state:'IDLE', completed};
     if (!result || typeof result.state !== 'string') return {state:'HOLD', completed};
     completed++;
   }

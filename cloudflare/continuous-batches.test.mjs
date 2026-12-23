@@ -60,3 +60,32 @@ test('STOP during idle wait prevents another batch',async()=>{
  const r=await runContinuousBatches({maxBatches:3,intervalMs:1000,checkControl:async()=>stopped?'STOP':'RUN',sleep:async()=>{stopped=true;},runBatch:async()=>{calls++;return {state:'IDLE',completed:0};}});
  assert.deepEqual(r,{state:'STOP',batches:1,completed:0});assert.equal(calls,1);
 });
+
+test('database disappears during paced wait and prevents another batch',async()=>{
+ const {mkdtempSync,renameSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const {DatabaseSync}=await import('node:sqlite');
+ const {readLocalControl}=await import('./local-readonly-control.mjs');
+ const root=mkdtempSync(join(tmpdir(),'rc12-wait-db-'));
+ const file=join(root,'control.sqlite');
+ const previous=process.env.RC12_LOCAL_ONLY;
+ process.env.RC12_LOCAL_ONLY='true';
+ try{
+  const db=new DatabaseSync(file);
+  try{db.exec('CREATE TABLE runtime_control(id INTEGER PRIMARY KEY, stopped INTEGER); INSERT INTO runtime_control VALUES(1,0)');}finally{db.close();}
+  assert.equal(readLocalControl(root),'RUN');
+  let calls=0,waits=0;
+  const result=await runContinuousBatches({intervalMs:60000,maxBatches:2,
+   checkControl:async()=>readLocalControl(root),
+   checkDuringWait:async()=>readLocalControl(root),
+   runBatch:async()=>{calls++;return {state:'COMPLETE',completed:1};},
+   sleep:async ms=>{assert.equal(ms,1000);assert.equal(++waits,1);renameSync(file,join(root,'control.unavailable'));}});
+  assert.deepEqual(result,{state:'HOLD',batches:1,completed:1});
+  assert.equal(calls,1);assert.equal(waits,1);
+  assert.equal(readLocalControl(root),'HOLD');
+ }finally{
+  if(previous===undefined)delete process.env.RC12_LOCAL_ONLY;else process.env.RC12_LOCAL_ONLY=previous;
+  rmSync(root,{recursive:true,force:true});
+ }
+});

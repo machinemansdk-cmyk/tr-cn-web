@@ -261,5 +261,19 @@
     },
     "scope": "Isolated local D1 and real managed CLI process",
     "productionDeploymentPerformed": false
+  },
+  "earlyStopVerified": {
+    "sourceCommit": "32545074f4adb81150356c1f897d723cd6b48b03",
+    "integrationRun": 51445395445,
+    "jobId": 158973129082,
+    "marker": "RC12_EARLY_STOP_PASS",
+    "intervalMs": 60000,
+    "responseMs": 751.456027,
+    "state": "STOP",
+    "batches": 1,
+    "completed": 0,
+    "taskUnchanged": true,
+    "scope": "Isolated local D1, real timer, simulated idle batch",
+    "productionDeploymentPerformed": false
   }
 }

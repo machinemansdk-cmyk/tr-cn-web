@@ -1,0 +1,21 @@
+import {withLocalWorker} from './local-worker-manager.mjs';
+import {runLocalRecoveryParent} from './local-recovery-parent.mjs';
+import {pathToFileURL} from 'node:url';
+
+export async function runManagedLocalResearch({persist,port=8802,signal}={}){
+ return withLocalWorker({persist,port,signal,run:({baseUrl,signal})=>runLocalRecoveryParent({baseUrl,signal})});
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ const controller=new AbortController();
+ const stop=()=>controller.abort();
+ process.once('SIGINT',stop);
+ process.once('SIGTERM',stop);
+ try{
+  const result=await runManagedLocalResearch({persist:process.argv[2],port:process.argv[3]===undefined?8802:Number(process.argv[3]),signal:controller.signal});
+  console.log(JSON.stringify(result));
+  process.exitCode=result.state==='COMPLETE'?0:result.state==='STOP'?2:1;
+ }finally{
+  process.removeListener('SIGINT',stop);
+  process.removeListener('SIGTERM',stop);
+ }
+}

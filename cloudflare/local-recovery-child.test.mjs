@@ -37,3 +37,17 @@ test('STOP response does not trigger retry',async t=>{
  assert.equal(await runChildCycle({baseUrl,fetcher:async()=>++calls===1?new Response(null,{status:404}):Response.json({state:'STOP',cycles:0,completed:0})}),1);
  assert.equal(calls,2);
 });
+
+test('explicit idle returns reserved exit code',async t=>{
+ isolated(t);let calls=0;
+ assert.equal(await runChildCycle({baseUrl,fetcher:async()=>++calls===1?new Response(null,{status:404}):Response.json({state:'IDLE',cycles:0,completed:0})}),10);
+ assert.equal(calls,2);
+});
+test('malformed or nonzero idle progress fails closed',async t=>{
+ isolated(t);
+ for(const result of [{state:'IDLE',cycles:0,completed:1},{state:'IDLE',cycles:1,completed:0},{state:'IDLE',cycles:0},{state:'HOLD',cycles:0,completed:0}]){
+  let calls=0;
+  assert.equal(await runChildCycle({baseUrl,fetcher:async()=>++calls===1?new Response(null,{status:404}):Response.json(result)}),1);
+  assert.equal(calls,2);
+ }
+});

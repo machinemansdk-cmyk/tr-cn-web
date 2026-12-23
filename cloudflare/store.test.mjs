@@ -635,3 +635,13 @@ test("multilingual aluminium product screening retains evidence and never verifi
  assert.equal(screenProducts({businessPages:[report.businessPages[1]]}).status,"no_product_evidence");
  assert.equal(screenProducts({}).outreachAllowed,false);
 });
+
+test("product evidence in paragraphs is extracted without scripts and matched offline",async()=>{
+ const {extractBusinessPage}=await import("./business-page.mjs");
+ const {screenProducts}=await import("./product-match.mjs");
+ const page=extractBusinessPage({url:"https://example.com/",text:"<title>Metal recycling</title><p>We process aluminium scrap.</p><p>Alüminyum talaşı</p><script>document.write('<p>Aluminium dross</p>')</script><p>Unrelated content</p>"});
+ assert.deepEqual(page.productParagraphs,["We process aluminium scrap.","Alüminyum talaşı"]);
+ const report=screenProducts({businessPages:[{lei:"test",result:page}]});
+ assert.deepEqual(report.evidence.map(x=>x.product).sort(),["aluminium_chips","aluminium_scrap"]);
+ assert.equal(report.supplierVerified,false);
+});

@@ -216,3 +216,37 @@ jobs:
           kill "$pid"; wait "$pid" || true
           "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "$query" >/tmp/parent-stop-after.json
           node -e 'const a=require("/tmp/parent-stop-before.json")[0].results,b=require("/tmp/parent-stop-after.json")[0].results;if(a.length!==1||JSON.stringify(a)!==JSON.stringify(b))throw Error("Task changed");console.log("RC12_PARENT_STOP_D1_PASS")'
+      - name: Verify actual unavailable Worker reconnect
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-reconnect-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file scheduled-test-seed.sql
+          RC12_LOCAL_ONLY=true node --input-type=module <<'JS'
+          import {runLocalRecoveryParent} from './local-recovery-parent.mjs';
+          import {spawn} from 'node:child_process';
+          import assert from 'node:assert/strict';
+          import {setTimeout as delay} from 'node:timers/promises';
+          let worker, waits=0;
+          const baseUrl='http://127.0.0.1:8801/';
+          try{
+            const result=await runLocalRecoveryParent({baseUrl,sleep:async()=>{
+              assert.equal(++waits,1);
+              worker=spawn('../node_modules/.bin/wrangler',['dev','--local','--persist-to',process.env.RUNNER_TEMP+'/rc12-reconnect-d1','--config','wrangler.timed-integration.toml','--ip','127.0.0.1','--port','8801'],{stdio:'inherit'});
+              for(let i=0;i<60;i++){
+                try{const r=await fetch(baseUrl+'test/control',{signal:AbortSignal.timeout(1000)});if(r.ok&& (await r.json()).state==='RUN')return;}catch{}
+                await delay(1000);
+              }
+              throw Error('Worker readiness timeout');
+            }});
+            assert.equal(waits,1);assert.equal(result.state,'COMPLETE');
+            console.log('RC12_REAL_RECONNECT_PASS',JSON.stringify(result));
+          }finally{
+            if(worker){worker.kill();await new Promise(resolve=>{if(worker.exitCode!==null||worker.signalCode!==null)resolve();else worker.once('exit',resolve);});}
+          }
+          JS
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/reconnect-db.json
+          node -e 'const r=require("/tmp/reconnect-db.json")[0].results[0];if(r.revision!==1||r.state!=="awaiting_source_verification")throw Error(JSON.stringify(r));console.log("RC12_REAL_RECONNECT_D1_PASS",JSON.stringify(r))'

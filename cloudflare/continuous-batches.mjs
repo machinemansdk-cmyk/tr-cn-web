@@ -1,8 +1,8 @@
 import {setTimeout as delay} from 'node:timers/promises';
 
 // Explicit opt-in loop; durable task state and budget remain owned by the engine.
-export async function runContinuousBatches({runBatch,checkControl,signal,intervalMs=60000,maxBatches=Infinity,checkDuringWait,sleep=(ms,signal)=>delay(ms,undefined,{signal})}={}){
- if(typeof runBatch!=='function'||typeof checkControl!=='function'||typeof sleep!=='function'||!Number.isSafeInteger(intervalMs)||intervalMs<1000||intervalMs>300000||!(maxBatches===Infinity||(Number.isSafeInteger(maxBatches)&&maxBatches>=1)))throw new TypeError('Invalid continuous batch options');
+export async function runContinuousBatches({runBatch,checkControl,signal,intervalMs=60000,maxBatches=Infinity,checkDuringWait,waitReadRetries=0,sleep=(ms,signal)=>delay(ms,undefined,{signal})}={}){
+ if(typeof runBatch!=='function'||typeof checkControl!=='function'||typeof sleep!=='function'||!Number.isSafeInteger(waitReadRetries)||waitReadRetries<0||waitReadRetries>5||!Number.isSafeInteger(intervalMs)||intervalMs<1000||intervalMs>300000||!(maxBatches===Infinity||(Number.isSafeInteger(maxBatches)&&maxBatches>=1)))throw new TypeError('Invalid continuous batch options');
  let batches=0,completed=0;
  const result=state=>({state,batches,completed});
  while(batches<maxBatches){
@@ -26,7 +26,14 @@ export async function runContinuousBatches({runBatch,checkControl,signal,interva
     const slice=Math.min(1000,remaining);
     await sleep(slice,signal);remaining-=slice;
     if(signal?.aborted)return result('STOP');
-    const state=await checkDuringWait({signal});
+    let state;
+    for(let attempt=0;;attempt++){
+     if(signal?.aborted)return result('STOP');
+     try{state=await checkDuringWait({signal});}catch{state='HOLD';}
+     if(signal?.aborted)return result('STOP');
+     if(state!=='HOLD'||attempt>=waitReadRetries)break;
+     await sleep(1000,signal);
+    }
     if(state==='STOP')return result('STOP');
     if(state!=='RUN')return result('HOLD');
    }

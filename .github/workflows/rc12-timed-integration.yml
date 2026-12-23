@@ -1,0 +1,36 @@
+name: RC12 real local D1 timed integration
+on:
+  push:
+    branches: [web-rc12-cloud-scheduled-acceptance]
+    paths: ['.github/workflows/rc12-timed-integration.yml','cloudflare/timed-integration-worker.mjs','cloudflare/wrangler.timed-integration.toml','cloudflare/timed-local-entry.mjs','cloudflare/timed-runner.mjs']
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false wrangler@4.177.0
+      - working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          "$w" d1 execute DB --local --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --config "$cfg" --file scheduled-test-seed.sql
+          "$w" dev --local --config "$cfg" --ip 127.0.0.1 --port 8791 >/tmp/rc12-integration.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc12-integration.log' EXIT
+          for i in $(seq 1 60); do
+            if test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8791/)" = 404; then break; fi
+            sleep 1
+          done
+          curl -fsS --max-time 60 -X POST http://127.0.0.1:8791/test/timed >/tmp/rc12-result.json
+          node -e 'const r=require("/tmp/rc12-result.json");if(r.state!=="COMPLETE"||r.completed!==2)throw Error(JSON.stringify(r));console.log("RC12_ENTRY_PASS",JSON.stringify(r))'
+          kill "$pid"; wait "$pid" || true
+          "$w" d1 execute DB --local --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/rc12-db.json
+          node -e 'const r=require("/tmp/rc12-db.json")[0].results[0];if(r.revision!==2||r.state!=="lead_review_pending")throw Error(JSON.stringify(r));console.log("RC12_ENTRY_D1_PASS",JSON.stringify(r))'

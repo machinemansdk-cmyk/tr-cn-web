@@ -18,3 +18,21 @@ jobs:
           ../node_modules/.bin/wrangler d1 execute DB --local --config wrangler.scheduled-test.toml --file schema.sql
           ../node_modules/.bin/wrangler d1 execute DB --local --config wrangler.scheduled-test.toml --file scheduled-test-seed.sql
           ../node_modules/.bin/wrangler d1 execute DB --local --config wrangler.scheduled-test.toml --command "SELECT id,revision,json_extract(body,'$.state') AS state FROM tasks"
+      - name: Trigger local scheduled event
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          ../node_modules/.bin/wrangler dev --local --test-scheduled --config wrangler.scheduled-test.toml --port 8787 > /tmp/rc11-worker.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc11-worker.log' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/health/db | grep -q '"databaseReady":true'; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8787/health/db | grep -q '"databaseReady":true'
+          curl -fsS 'http://127.0.0.1:8787/__scheduled?cron=%2A%2F5%20%2A%20%2A%20%2A%20%2A'
+          for i in $(seq 1 20); do
+            if grep -q '"state":"awaiting_source_verification"' /tmp/rc11-worker.log; then break; fi
+            sleep 1
+          done
+          grep -q '"state":"awaiting_source_verification"' /tmp/rc11-worker.log

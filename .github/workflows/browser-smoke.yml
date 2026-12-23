@@ -45,8 +45,10 @@ jobs:
                 await page.locator('#token').fill('synthetic-local-test-token-not-secret');
                 await page.locator('#id').fill(label+'-discovery');
                 await page.locator('#keyword').fill('Aluminium');
+                await page.locator('#country').fill('tr');
                 const [res]=await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/tasks/discovery')),page.locator('#discovery').click()]);
                 assert.equal(res.status(),201);
+                assert.equal(res.request().postDataJSON().country,'TR');
                 await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('任务已保存'));
                 await page.locator('#query').click();
                 await page.waitForFunction(()=>document.querySelector('#result').textContent.includes('discovery_ready'));

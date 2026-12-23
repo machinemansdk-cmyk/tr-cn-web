@@ -1,3 +1,4 @@
+import {readLocalControl} from './local-readonly-control.mjs';
 import {runCycles} from './timed-cycle.mjs';
 import {runContinuousBatches} from './continuous-batches.mjs';
 import {withLocalWorker} from './local-worker-manager.mjs';
@@ -45,6 +46,7 @@ export async function runManagedLocalCycles({persist,port=8802,signal,maxCycles=
 export async function runManagedContinuous({persist,port=8802,signal,maxCycles=3,intervalMs=60000,maxBatches=Infinity,sleep}={}){
  if(process.env.RC12_LOCAL_ONLY!=='true'||typeof persist!=='string'||!persist||!Number.isInteger(port)||port<1024||port>65535||!Number.isSafeInteger(maxCycles)||maxCycles<1||maxCycles>100)return {state:'HOLD',batches:0,completed:0};
  return runContinuousBatches({signal,intervalMs,maxBatches,sleep,
+  checkDuringWait:async()=>signal?.aborted?'STOP':readLocalControl(persist),
   // Each managed batch checks durable STOP through its authenticated Worker before executing.
   checkControl:async()=>signal?.aborted?'STOP':'RUN',
   runBatch:async({signal})=>{

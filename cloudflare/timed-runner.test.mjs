@@ -32,3 +32,16 @@ test('tick exception prevents further execution',async()=>{
   await assert.rejects(runTimed({sleep:async()=>{},tick:async()=>{calls++;throw Error('failure');}}),/failure/);
   assert.equal(calls,1);
 });
+
+test('idle never counts as completed research',async()=>{
+  for(const state of ['idle','IDLE']){
+    let calls=0;
+    assert.deepEqual(await runTimed({maxTicks:3,sleep:async()=>{},tick:async()=>{calls++;return {state};}}),{state:'IDLE',completed:0});
+    assert.equal(calls,1);
+  }
+});
+test('idle preserves prior completed research',async()=>{
+  let calls=0;
+  assert.deepEqual(await runTimed({maxTicks:4,sleep:async()=>{},tick:async()=>({state:++calls<=2?'ok':'idle'})}),{state:'IDLE',completed:2});
+  assert.equal(calls,3);
+});

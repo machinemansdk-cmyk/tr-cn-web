@@ -1,0 +1,45 @@
+name: RC12 bounded timed local acceptance
+on:
+  push:
+    branches: [web-rc12-cloud-scheduled-acceptance]
+    paths: ['.github/workflows/rc12-timed-local.yml']
+permissions:
+  contents: read
+jobs:
+  timed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false wrangler@4.177.0
+      - working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          "$w" d1 execute DB --local --config wrangler.scheduled-test.toml --file schema.sql
+          "$w" d1 execute DB --local --config wrangler.scheduled-test.toml --file scheduled-test-seed.sql
+          "$w" dev --local --test-scheduled --config wrangler.scheduled-test.toml --port 8787 >/tmp/rc12-timed.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc12-timed.log' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/health/db | grep -q '"databaseReady":true'; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8787/health/db | grep -q '"databaseReady":true'
+          start=$(date +%s)
+          for state in awaiting_source_verification lead_review_pending; do
+            sleep 10
+            curl --max-time 15 -fsS 'http://127.0.0.1:8787/__scheduled?cron=%2A%2F5%20%2A%20%2A%20%2A%20%2A'
+            for i in $(seq 1 20); do
+              if grep -q "\"state\":\"$state\"" /tmp/rc12-timed.log; then break; fi
+              sleep 1
+            done
+            grep -q "\"state\":\"$state\"" /tmp/rc12-timed.log
+            echo "RC12_TIMED_TICK $state elapsed=$(($(date +%s)-start))"
+          done
+          kill "$pid"; wait "$pid" || true
+          "$w" d1 execute DB --local --config wrangler.scheduled-test.toml --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/rc12-timed.json
+          node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/rc12-timed.json","utf8"))[0].results[0]; if(r.revision!==2||r.state!=="lead_review_pending")throw Error(JSON.stringify(r)); console.log("RC12_TIMED_PASS",JSON.stringify(r))'

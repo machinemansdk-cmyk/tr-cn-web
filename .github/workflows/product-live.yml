@@ -34,7 +34,7 @@ jobs:
           const page=extractBusinessPage(fetched.snapshot);
           assert.equal(page.state,'received');
           const result=screenProducts({businessPages:[{lei:null,result:page}]});
-          console.log('PUBLIC_PRODUCT_EVIDENCE',JSON.stringify({title:page.title,source:page.source,screening:result}));
+          console.log('PUBLIC_PRODUCT_EVIDENCE',JSON.stringify({title:page.title,source:page.source,paragraphCount:page.productParagraphs.length,links:page.links,screening:result}));
           assert.equal(result.supplierVerified,false);
           assert.equal(result.outreachAllowed,false);
           JS

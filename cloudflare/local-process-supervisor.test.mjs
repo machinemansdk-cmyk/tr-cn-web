@@ -37,3 +37,12 @@ test('child environment disables research',async t=>{
  const o=await fixture(t,"process.exit(process.env.RC12_LOCAL_ONLY==='true'&&process.env.RESEARCH_ENABLED==='false'?0:1)");
  assert.equal((await superviseLocalProcess(o)).state,'COMPLETE');
 });
+
+test('real child idle exit preserves IDLE without restart',async t=>{
+ const o=await fixture(t,'process.exit(10)');
+ const r=await superviseLocalProcess({...o,sleep:async()=>assert.fail('idle must not retry')});
+ assert.equal(r.state,'IDLE');
+ assert.equal(r.result?.completed,0);
+ assert.equal(r.restarts,0);
+ assert.equal(await readFile(o.marker,'utf8'),'1');
+});

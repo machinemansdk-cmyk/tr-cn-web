@@ -23,9 +23,10 @@ export function openStore(db) {
   const result=await db.prepare("INSERT OR IGNORE INTO tasks(id,revision,body) VALUES (?,0,?)").bind(id,JSON.stringify({state:"trade_ready",tradeQuery:{year,reporter,partner,hs,flow}})).run();
   return result.meta.changes===1;
  }
- async function createDiscovery(id,keyword){
+ async function createDiscovery(id,keyword,country){
+  if(country!==undefined&&(typeof country!=="string"||!/^[A-Z]{2}$/.test(country)))throw Error("invalid country");
   if(typeof id!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(id)||typeof keyword!=="string"||keyword.trim().length<3||keyword.length>80)throw Error("invalid discovery task");
-  const result=await db.prepare("INSERT OR IGNORE INTO tasks(id,revision,body) VALUES (?,0,?)").bind(id,JSON.stringify({state:"discovery_ready",keyword:keyword.trim()})).run();
+  const result=await db.prepare("INSERT OR IGNORE INTO tasks(id,revision,body) VALUES (?,0,?)").bind(id,JSON.stringify({state:"discovery_ready",keyword:keyword.trim(),...(country?{country}:{})})).run();
   return result.meta.changes===1;
  }
  return {load,create,createTrade,createDiscovery,compareAndSet};

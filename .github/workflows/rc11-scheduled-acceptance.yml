@@ -42,3 +42,26 @@ jobs:
           set -euo pipefail
           ../node_modules/.bin/wrangler d1 execute DB --local --config wrangler.scheduled-test.toml --json --command "SELECT revision,json_extract(body,'$.state') AS state,json_extract(body,'$.dossier.status') AS dossier_status FROM tasks WHERE id='rc11-scheduled-fixture'" > /tmp/rc11-persisted.json
           node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/rc11-persisted.json","utf8"))[0].results[0]; if(r.revision!==1||r.state!=="awaiting_source_verification"||r.dossier_status!=="unverified")throw Error(JSON.stringify(r)); console.log("RC11_PERSISTENCE_PASS",JSON.stringify(r))'
+      - name: Restart Worker and resume persisted task
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          ../node_modules/.bin/wrangler dev --local --test-scheduled --config wrangler.scheduled-test.toml --port 8788 > /tmp/rc11-restart.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc11-restart.log' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8788/health/db | grep -q '"databaseReady":true'; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8788/health/db | grep -q '"databaseReady":true'
+          curl -fsS 'http://127.0.0.1:8788/__scheduled?cron=%2A%2F5%20%2A%20%2A%20%2A%20%2A'
+          for i in $(seq 1 20); do
+            if grep -q '"state":"lead_review_pending"' /tmp/rc11-restart.log; then break; fi
+            sleep 1
+          done
+          grep -q '"state":"lead_review_pending"' /tmp/rc11-restart.log
+      - name: Assert resumed task and original dossier
+        working-directory: cloudflare
+        run: |
+          ../node_modules/.bin/wrangler d1 execute DB --local --config wrangler.scheduled-test.toml --json --command "SELECT revision,body FROM tasks WHERE id='rc11-scheduled-fixture'" > /tmp/rc11-resumed.json
+          node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/rc11-resumed.json","utf8"))[0].results[0]; const b=JSON.parse(r.body); if(r.revision!==2||b.state!=="lead_review_pending"||b.leadExtractionAttempted!==true||b.dossier.answers.length!==2||b.dossier.answers[0].text!=="Synthetic answer A"||b.dossier.answers[1].text!=="Synthetic answer B")throw Error(JSON.stringify(r)); console.log("RC11_RESUME_PASS",r.revision,b.state)'

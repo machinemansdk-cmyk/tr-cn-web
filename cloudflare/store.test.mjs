@@ -645,3 +645,10 @@ test("product evidence in paragraphs is extracted without scripts and matched of
  assert.deepEqual(report.evidence.map(x=>x.product).sort(),["aluminium_chips","aluminium_scrap"]);
  assert.equal(report.supplierVerified,false);
 });
+
+test("product page plan uses observed same-origin services links without granting network access",async()=>{
+ const {productPagePlan}=await import("./product-page-plan.mjs");
+ const links=[{url:"https://www.simsmm.com/our-services/",label:"Services"},{url:"https://www.simsmm.com/contact-us/",label:"Contact"},{url:"https://www.simsmm.com/about-us/",label:"About Us"},{url:"https://other.example/products",label:"Products"},{url:"https://www.simsmm.com/account/products",label:"Products"},{url:"https://www.simsmm.com/our-services/",label:"Services"}];
+ const result=productPagePlan({businessPages:[{lei:null,result:{state:"received",source:"https://www.simsmm.com/",links}}]});
+ assert.equal(result.length,1);assert.equal(result[0].url,links[0].url);assert.equal(result[0].requiresTrustedAllowlist,true);
+});

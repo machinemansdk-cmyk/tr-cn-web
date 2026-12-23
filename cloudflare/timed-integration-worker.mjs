@@ -1,9 +1,14 @@
+import {control} from './control.mjs';
 import {runLocalResearch,runLocalResearchCycles,runRecoverableLocalResearch} from './timed-local-entry.mjs';
 
 // Test-only Worker entry, never referenced by production configuration.
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
+    if(url.pathname==='/test/control' && request.method==='GET' && env.RC12_LOCAL_ONLY==='true'){
+      const stopped=env.RESEARCH_ENABLED!=='true'||!env.DB||await control(env.DB).stopped();
+      return Response.json({state:stopped?'STOP':'RUN'},{headers:{'Cache-Control':'no-store'}});
+    }
     if(!['/test/timed','/test/cycles','/test/cycles-stop','/test/cycle-once','/test/recovery','/test/recovery-stop'].includes(url.pathname) || request.method!=='POST' || env.RC12_LOCAL_ONLY!=='true') return new Response('Not found',{status:404});
     if(url.pathname==='/test/recovery'||url.pathname==='/test/recovery-stop'){
       let attempts=0;

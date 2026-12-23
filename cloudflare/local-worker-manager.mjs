@@ -16,14 +16,22 @@ export async function withLocalWorker({persist,port=8802,signal,run}={}){
   for(let i=0;i<30;i++){
    if(signal?.aborted)return {state:'STOP'};
    if(failed)return {state:'HOLD'};
+   let ready=false;
    try{
     const r=await fetch(baseUrl+'test/control',{redirect:'error',signal:AbortSignal.timeout(1000)});
     if(r.ok){
      const data=await r.json();
      if(data.state==='STOP')return {state:'STOP'};
-     if(data.state==='RUN'&&!failed&&!signal?.aborted)return await run({baseUrl,signal});
+     ready=data.state==='RUN';
     }
    }catch(error){if(signal?.aborted)return {state:'STOP'};}
+   if(signal?.aborted)return {state:'STOP'};
+   if(failed)return {state:'HOLD'};
+   // Never retry a task after execution starts: its durable outcome may be ambiguous.
+   if(ready){
+    try{return await run({baseUrl,signal});}
+    catch{return {state:signal?.aborted?'STOP':'HOLD'};}
+   }
    await delay(1000);
   }
   return {state:'HOLD'};

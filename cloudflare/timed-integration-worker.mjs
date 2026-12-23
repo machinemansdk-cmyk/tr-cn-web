@@ -4,11 +4,11 @@ import {runLocalResearch,runLocalResearchCycles,runRecoverableLocalResearch} fro
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
-    if(!['/test/timed','/test/cycles','/test/cycles-stop','/test/cycle-once','/test/recovery'].includes(url.pathname) || request.method!=='POST' || env.RC12_LOCAL_ONLY!=='true') return new Response('Not found',{status:404});
-    if(url.pathname==='/test/recovery'){
+    if(!['/test/timed','/test/cycles','/test/cycles-stop','/test/cycle-once','/test/recovery','/test/recovery-stop'].includes(url.pathname) || request.method!=='POST' || env.RC12_LOCAL_ONLY!=='true') return new Response('Not found',{status:404});
+    if(url.pathname==='/test/recovery'||url.pathname==='/test/recovery-stop'){
       let attempts=0;
       const result=await runRecoverableLocalResearch(env,{maxCycles:2,maxTicks:1,intervalMs:1000,
-        backoffSleep:async()=>{},
+        backoffSleep:async()=>{if(url.pathname==='/test/recovery-stop')await env.DB.prepare('UPDATE runtime_control SET stopped=1 WHERE id=1').run();},
         startup:async()=>{if(++attempts===1)throw Object.assign(new Error('Synthetic startup failure'),{code:'RETRYABLE_STARTUP_FAILURE'});}
       });
       return Response.json({...result,attempts});

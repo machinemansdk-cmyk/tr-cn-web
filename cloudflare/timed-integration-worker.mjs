@@ -1,10 +1,18 @@
-import {runLocalResearch,runLocalResearchCycles} from './timed-local-entry.mjs';
+import {runLocalResearch,runLocalResearchCycles,runRecoverableLocalResearch} from './timed-local-entry.mjs';
 
 // Test-only Worker entry, never referenced by production configuration.
 export default {
   async fetch(request,env){
     const url=new URL(request.url);
-    if(!['/test/timed','/test/cycles','/test/cycles-stop','/test/cycle-once'].includes(url.pathname) || request.method!=='POST' || env.RC12_LOCAL_ONLY!=='true') return new Response('Not found',{status:404});
+    if(!['/test/timed','/test/cycles','/test/cycles-stop','/test/cycle-once','/test/recovery'].includes(url.pathname) || request.method!=='POST' || env.RC12_LOCAL_ONLY!=='true') return new Response('Not found',{status:404});
+    if(url.pathname==='/test/recovery'){
+      let attempts=0;
+      const result=await runRecoverableLocalResearch(env,{maxCycles:2,maxTicks:1,intervalMs:1000,
+        backoffSleep:async()=>{},
+        startup:async()=>{if(++attempts===1)throw Object.assign(new Error('Synthetic startup failure'),{code:'RETRYABLE_STARTUP_FAILURE'});}
+      });
+      return Response.json({...result,attempts});
+    }
     if(url.pathname==='/test/cycles-stop'){
       let waits=0;
       const result=await runLocalResearchCycles(env,{intervalMs:1000,maxTicks:1,maxCycles:2,

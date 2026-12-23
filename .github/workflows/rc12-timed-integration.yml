@@ -2,7 +2,7 @@ name: RC12 real local D1 timed integration
 on:
   push:
     branches: [web-rc12-cloud-scheduled-acceptance]
-    paths: ['.github/workflows/rc12-timed-integration.yml','cloudflare/timed-integration-worker.mjs','cloudflare/wrangler.timed-integration.toml','cloudflare/timed-local-entry.mjs','cloudflare/timed-runner.mjs','cloudflare/timed-cycle.mjs','cloudflare/recovery-supervisor.mjs','cloudflare/control.mjs','cloudflare/local-worker-manager.mjs','cloudflare/local-worker-manager.test.mjs','cloudflare/local-managed-entry.mjs','cloudflare/local-process-supervisor.mjs','cloudflare/local-recovery-parent.mjs','cloudflare/local-recovery-child.mjs']
+    paths: ['.github/workflows/rc12-timed-integration.yml','cloudflare/timed-integration-worker.mjs','cloudflare/wrangler.timed-integration.toml','cloudflare/timed-local-entry.mjs','cloudflare/timed-runner.mjs','cloudflare/timed-cycle.mjs','cloudflare/recovery-supervisor.mjs','cloudflare/control.mjs','cloudflare/local-worker-manager.mjs','cloudflare/local-worker-manager.test.mjs','cloudflare/local-managed-entry.mjs','cloudflare/continuous-batches.mjs','cloudflare/local-process-supervisor.mjs','cloudflare/local-recovery-parent.mjs','cloudflare/local-recovery-child.mjs']
 permissions:
   contents: read
 jobs:
@@ -307,3 +307,17 @@ jobs:
           JS
           "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/ambiguous-db.json
           node -e 'const r=require("/tmp/ambiguous-db.json")[0].results[0];if(r.revision!==1||r.state!=="awaiting_source_verification")throw Error(JSON.stringify(r));console.log("RC12_AMBIGUOUS_D1_PASS",JSON.stringify(r))'
+
+      - name: Verify continuous CLI across two independent Worker batches
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-continuous-batches-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file scheduled-test-seed.sql
+          RC12_LOCAL_ONLY=true node local-managed-entry.mjs "$persist" 8805 continuous 1 1000 2 >/tmp/continuous-batches-result.json
+          node -e 'const r=require("/tmp/continuous-batches-result.json");if(r.state!=="COMPLETE"||r.batches!==2||r.completed!==2)throw Error(JSON.stringify(r));console.log("RC12_CONTINUOUS_BATCH_PASS",JSON.stringify(r))'
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/continuous-batches-db.json
+          node -e 'const r=require("/tmp/continuous-batches-db.json")[0].results[0];if(r.revision!==2||r.state!=="lead_review_pending")throw Error(JSON.stringify(r));console.log("RC12_CONTINUOUS_BATCH_D1_PASS",JSON.stringify(r))'

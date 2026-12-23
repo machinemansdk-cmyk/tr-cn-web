@@ -275,5 +275,20 @@
     "taskUnchanged": true,
     "scope": "Isolated local D1, real timer, simulated idle batch",
     "productionDeploymentPerformed": false
+  },
+  "waitDatabaseFailureVerified": {
+    "sourceCommit": "1833384057080176554cf859e98be3dfcb029ebe",
+    "candidateRun": 51446995670,
+    "jobId": 158978549345,
+    "testsPassed": 130,
+    "testsFailed": 0,
+    "testsSkipped": 0,
+    "hashesVerified": 4,
+    "state": "HOLD",
+    "batches": 1,
+    "completed": 1,
+    "additionalBatches": 0,
+    "scope": "Real isolated SQLite, simulated wait and batch",
+    "productionDeploymentPerformed": false
   }
 }

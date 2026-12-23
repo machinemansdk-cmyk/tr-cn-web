@@ -1,4 +1,5 @@
 import {spawn} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 
@@ -9,7 +10,8 @@ export async function withLocalWorker({persist,port=8802,signal,run}={}){
  const baseUrl='http://127.0.0.1:'+port+'/';
  const cwd=fileURLToPath(new URL('.',import.meta.url));
  const executable=fileURLToPath(new URL('../node_modules/wrangler/bin/wrangler.js',import.meta.url));
- const child=spawn(process.execPath,[executable,'dev','--local','--persist-to',persist,'--config','wrangler.timed-integration.toml','--ip','127.0.0.1','--port',String(port)],{cwd,shell:false,stdio:'ignore'});
+ const instanceId=randomUUID();
+ const child=spawn(process.execPath,[executable,'dev','--local','--persist-to',persist,'--config','wrangler.timed-integration.toml','--ip','127.0.0.1','--port',String(port),'--var','RC12_INSTANCE_ID:'+instanceId],{cwd,shell:false,stdio:'ignore'});
  let failed=false;
  const closed=new Promise(resolve=>{child.once('error',()=>{failed=true;resolve();});child.once('close',()=>{failed=true;resolve();});});
  try{
@@ -21,6 +23,7 @@ export async function withLocalWorker({persist,port=8802,signal,run}={}){
     const r=await fetch(baseUrl+'test/control',{redirect:'error',signal:AbortSignal.timeout(1000)});
     if(r.ok){
      const data=await r.json();
+     if(data.instanceId!==instanceId)return {state:'HOLD'};
      if(data.state==='STOP')return {state:'STOP'};
      ready=data.state==='RUN';
     }

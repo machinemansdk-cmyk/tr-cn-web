@@ -7,7 +7,7 @@ export async function runCycles({runCycle,maxCycles=3,signal}={}){
     const r=await runCycle({signal});
     if(!r||!Number.isSafeInteger(r.completed)||r.completed<0)return {state:'HOLD',cycles,completed};
     completed+=r.completed;
-    if(r.state==='STOP'||r.state==='HOLD')return {state:r.state,cycles,completed};
+    if(r.state==='STOP'||r.state==='HOLD'||r.state==='IDLE')return {state:r.state,cycles,completed};
     if(r.state!=='COMPLETE'||r.completed===0)return {state:'HOLD',cycles,completed};
     cycles++;
   }

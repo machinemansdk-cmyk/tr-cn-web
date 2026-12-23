@@ -154,5 +154,22 @@
     "taskState": "awaiting_source_verification",
     "scope": "isolated local D1 simulated exception after durable write",
     "productionDeploymentPerformed": false
+  },
+  "workerIdentityVerified": {
+    "sourceCommit": "8e36b9189f25164b72b52d5d9b3830380ab85f59",
+    "fixCommit": "ffc66f38d4d6995c3e7e7082550302c4f9fdb097",
+    "candidateRun": 51423838527,
+    "integrationRun": 51423838690,
+    "integrationJob": 158898980680,
+    "regressionPassed": 104,
+    "regressionFailed": 0,
+    "regressionSkipped": 0,
+    "hashesVerified": 4,
+    "integrationPassMarkers": 30,
+    "foreignPortTestPassed": true,
+    "foreignTaskCalls": 0,
+    "foreignServerPreserved": true,
+    "scope": "isolated local Worker and D1; foreign HTTP endpoint rejection",
+    "productionDeploymentPerformed": false
   }
 }

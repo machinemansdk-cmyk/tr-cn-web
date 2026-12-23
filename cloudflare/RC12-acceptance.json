@@ -59,5 +59,38 @@
     },
     "cloudDeployment": "HOLD",
     "productionDeploymentPerformed": false
+  },
+  "cycleContinuationVerified": {
+    "sourceCommit": "80eba71c29371014d6e6cab6499e6760f604b241",
+    "regression": {
+      "runId": 51401182363,
+      "jobId": 158820665496,
+      "passed": 82,
+      "failed": 0,
+      "skipped": 0,
+      "bundleHashesPassed": 4
+    },
+    "localD1": {
+      "runId": 51401182350,
+      "jobId": 158820663833,
+      "checksPassed": 9,
+      "cycles": {
+        "state": "COMPLETE",
+        "cycles": 2,
+        "completed": 2,
+        "revision": 2,
+        "taskState": "lead_review_pending"
+      },
+      "stop": {
+        "state": "STOP",
+        "cycles": 1,
+        "completed": 1,
+        "revision": 1,
+        "taskState": "awaiting_source_verification",
+        "stopped": 1
+      }
+    },
+    "cloudDeployment": "HOLD",
+    "productionDeploymentPerformed": false
   }
 }

@@ -423,3 +423,49 @@ jobs:
           assert.equal(matches.length,1);
           console.log('RC12_READONLY_SQLITE_PASS',JSON.stringify({matches:matches.length,stopped:1,writeRejected:true}));
           JS
+
+      - name: Verify early STOP during real paced wait
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          persist="$RUNNER_TEMP/rc12-early-stop-d1"
+          ../node_modules/.bin/wrangler d1 execute DB --local --persist-to "$persist" --config wrangler.timed-integration.toml --file schema.sql
+          RC12_LOCAL_ONLY=true node --input-type=module - "$persist" <<'JS'
+          import assert from 'node:assert/strict';
+          import {DatabaseSync} from 'node:sqlite';
+          import {readdirSync} from 'node:fs';
+          import {join} from 'node:path';
+          import {runContinuousBatches} from './continuous-batches.mjs';
+          import {readLocalControl} from './local-readonly-control.mjs';
+          const persist=process.argv[2];
+          const matches=[];
+          for(const file of readdirSync(persist,{recursive:true}).filter(p=>p.endsWith('.sqlite'))){
+            const db=new DatabaseSync(join(persist,file),{readOnly:true});
+            try{if(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='runtime_control'").get())matches.push(file);}finally{db.close();}
+          }
+          assert.equal(matches.length,1);
+          const db=new DatabaseSync(join(persist,matches[0]));
+          let timer,calls=0,stoppedAt;
+          const controller=new AbortController();
+          const watchdog=setTimeout(()=>controller.abort(),10000);
+          try{
+            db.exec('UPDATE runtime_control SET stopped=0 WHERE id=1');
+            const before=db.prepare('SELECT * FROM tasks').all();
+            const result=await runContinuousBatches({intervalMs:60000,maxBatches:2,signal:controller.signal,
+              checkControl:async()=>readLocalControl(persist),
+              checkDuringWait:async()=>readLocalControl(persist),
+              runBatch:async()=>{
+                calls++;
+                timer=setTimeout(()=>{db.exec('UPDATE runtime_control SET stopped=1 WHERE id=1');stoppedAt=performance.now();},250);
+                return {state:'IDLE',completed:0};
+              }});
+            assert.ok(Number.isFinite(stoppedAt));
+            const responseMs=performance.now()-stoppedAt;
+            assert.deepEqual(result,{state:'STOP',batches:1,completed:0});
+            assert.equal(calls,1);
+            assert.equal(controller.signal.aborted,false);
+            assert.ok(responseMs<5000);
+            assert.deepEqual(db.prepare('SELECT * FROM tasks').all(),before);
+            console.log('RC12_EARLY_STOP_PASS',JSON.stringify({...result,responseMs,taskUnchanged:true}));
+          }finally{clearTimeout(timer);clearTimeout(watchdog);db.close();}
+          JS

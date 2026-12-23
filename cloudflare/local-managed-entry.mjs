@@ -12,7 +12,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  process.once('SIGINT',stop);
  process.once('SIGTERM',stop);
  try{
-  const result=await runManagedLocalResearch({persist:process.argv[2],port:process.argv[3]===undefined?8802:Number(process.argv[3]),signal:controller.signal});
+  const options={persist:process.argv[2],port:process.argv[3]===undefined?8802:Number(process.argv[3]),signal:controller.signal};
+  const count=process.argv[4]===undefined?null:Number(process.argv[4]);
+  const result=count===null?await runManagedLocalResearch(options):
+   Number.isSafeInteger(count)&&count>=1&&count<=100?await runManagedLocalCycles({...options,maxCycles:count}):{state:'HOLD',completed:0};
   console.log(JSON.stringify(result));
   process.exitCode=result.state==='COMPLETE'?0:result.state==='STOP'?2:1;
  }finally{

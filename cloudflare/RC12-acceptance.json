@@ -22,5 +22,42 @@
   },
   "mode": "dry-run",
   "production_deployed": false,
-  "real_periodic_runtime_verified": false
+  "real_periodic_runtime_verified": false,
+  "latestVerified": {
+    "regression": {
+      "commit": "7362654e0effb6dc706d1c2bedaef8e42ef40871",
+      "run": 51398885496,
+      "job": 158812680071,
+      "tests": 74,
+      "pass": 74,
+      "fail": 0,
+      "skipped": 0,
+      "bundleHashesVerified": 4
+    },
+    "localD1Integration": {
+      "commit": "ffe7f603f3293adda42c05d7a7778c92089e86c5",
+      "run": 51399540062,
+      "job": 158814965057,
+      "checks": {
+        "entry": {
+          "state": "COMPLETE",
+          "completed": 2
+        },
+        "persistence": {
+          "revision": 2,
+          "state": "lead_review_pending"
+        },
+        "stop": {
+          "state": "STOP",
+          "completed": 0
+        },
+        "stopPersistence": {
+          "revision": 2,
+          "unchanged": true
+        }
+      }
+    },
+    "cloudDeployment": "HOLD",
+    "productionDeploymentPerformed": false
+  }
 }

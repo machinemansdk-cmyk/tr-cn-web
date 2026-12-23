@@ -16,6 +16,17 @@ jobs:
       - name: Install pinned TOML parser
         run: npm install --prefix cloudflare --no-save --package-lock=false --ignore-scripts @iarna/toml@2.2.5
       - run: node --test cloudflare/store.test.mjs server/integration.test.cjs cloudflare/rc12-deploy-preflight.test.mjs cloudflare/rc12-preflight-cli.test.mjs
+      - name: Verify actual candidate deployment gate remains closed
+        run: |
+          set +e
+          result=$(node cloudflare/rc12-preflight-cli.mjs cloudflare/wrangler.cloud-candidate.toml cloudflare/wrangler.toml)
+          status=$?
+          set -e
+          printf '%s\n' "$result"
+          test "$status" -eq 1
+          printf '%s' "$result" | node -e 'const r=JSON.parse(require("fs").readFileSync(0,"utf8")); if(r.state!=="HOLD" || r.checks?.isolatedDatabase!==false) process.exit(1)'
+        env:
+          RC12_VERIFIED_DATABASE_ID: ''
       - name: Build actual Worker bundle without deployment
         run: npx --yes wrangler@4.177.0 deploy --dry-run --config cloudflare/wrangler.cloud-candidate.toml --outdir "$RUNNER_TEMP/trcn-worker"
         env:

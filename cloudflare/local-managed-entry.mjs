@@ -1,3 +1,4 @@
+import {runCycles} from './timed-cycle.mjs';
 import {withLocalWorker} from './local-worker-manager.mjs';
 import {runLocalRecoveryParent} from './local-recovery-parent.mjs';
 import {pathToFileURL} from 'node:url';
@@ -18,4 +19,13 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   process.removeListener('SIGINT',stop);
   process.removeListener('SIGTERM',stop);
  }
+}
+
+export async function runManagedLocalCycles({persist,port=8802,signal,maxCycles=3}={}){
+ return withLocalWorker({persist,port,signal,run:({baseUrl,signal})=>runCycles({maxCycles,signal,runCycle:async()=>{
+  const r=await runLocalRecoveryParent({baseUrl,signal});
+  if(r.state==='STOP')return {state:'STOP',completed:0};
+  if(r.state==='COMPLETE'&&r.result?.completed===1)return {state:'COMPLETE',completed:1};
+  return {state:'HOLD',completed:0};
+ }})});
 }

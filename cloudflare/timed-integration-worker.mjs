@@ -7,7 +7,7 @@ export default {
     const url=new URL(request.url);
     if(url.pathname==='/test/control' && request.method==='GET' && env.RC12_LOCAL_ONLY==='true'){
       const stopped=env.RESEARCH_ENABLED!=='true'||!env.DB||await control(env.DB).stopped();
-      return Response.json({state:stopped?'STOP':'RUN'},{headers:{'Cache-Control':'no-store'}});
+      return Response.json({state:stopped?'STOP':'RUN',...(typeof env.RC12_INSTANCE_ID==='string'&&env.RC12_INSTANCE_ID?{instanceId:env.RC12_INSTANCE_ID}:{})},{headers:{'Cache-Control':'no-store'}});
     }
     if(!['/test/timed','/test/cycles','/test/cycles-stop','/test/cycle-once','/test/recovery','/test/recovery-stop'].includes(url.pathname) || request.method!=='POST' || env.RC12_LOCAL_ONLY!=='true') return new Response('Not found',{status:404});
     if(url.pathname==='/test/recovery'||url.pathname==='/test/recovery-stop'){

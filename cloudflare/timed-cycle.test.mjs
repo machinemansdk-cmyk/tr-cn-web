@@ -22,3 +22,14 @@ test('zero progress holds',async()=>assert.deepEqual(await runCycles({runCycle:a
 test('invalid result holds',async()=>assert.deepEqual(await runCycles({runCycle:async()=>null}),{state:'HOLD',cycles:0,completed:0}));
 test('invalid cycle bounds reject',async()=>{for(const maxCycles of [0,101,1.5])await assert.rejects(runCycles({maxCycles,runCycle:async()=>assert.fail()}),TypeError);});
 test('exception stops continuation',async()=>{let calls=0;await assert.rejects(runCycles({runCycle:async()=>{calls++;throw Error('failure');}}),/failure/);assert.equal(calls,1);});
+
+test('IDLE before progress exits without counting a cycle',async()=>{
+ let calls=0;
+ assert.deepEqual(await runCycles({maxCycles:3,runCycle:async()=>{calls++;return {state:'IDLE',completed:0};}}),{state:'IDLE',cycles:0,completed:0});
+ assert.equal(calls,1);
+});
+test('IDLE preserves partial cycle progress',async()=>{
+ let calls=0;
+ assert.deepEqual(await runCycles({maxCycles:3,runCycle:async()=>++calls===1?{state:'COMPLETE',completed:2}:{state:'IDLE',completed:1}}),{state:'IDLE',cycles:1,completed:3});
+ assert.equal(calls,2);
+});

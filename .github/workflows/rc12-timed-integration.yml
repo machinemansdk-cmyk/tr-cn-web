@@ -76,3 +76,26 @@ jobs:
           kill "$pid"; wait "$pid" || true
           "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/rc12-cycle-db.json
           node -e 'const r=require("/tmp/rc12-cycle-db.json")[0].results[0];if(r.revision!==2||r.state!=="lead_review_pending")throw Error(JSON.stringify(r));console.log("RC12_CYCLES_D1_PASS",JSON.stringify(r))'
+      - name: Verify persisted STOP between cycles
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-cycle-stop-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file scheduled-test-seed.sql
+          "$w" dev --local --persist-to "$persist" --config "$cfg" --ip 127.0.0.1 --port 8794 >/tmp/rc12-cycle-stop.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc12-cycle-stop.log' EXIT
+          for i in $(seq 1 60); do
+            if test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8794/)" = 404; then break; fi
+            sleep 1
+          done
+          curl -fsS --max-time 60 -X POST http://127.0.0.1:8794/test/cycles-stop >/tmp/rc12-cycle-stop.json
+          node -e 'const r=require("/tmp/rc12-cycle-stop.json");if(r.state!=="STOP"||r.cycles!==1||r.completed!==1)throw Error(JSON.stringify(r));console.log("RC12_CYCLE_STOP_PASS",JSON.stringify(r))'
+          kill "$pid"; wait "$pid" || true
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/rc12-cycle-stop-db.json
+          node -e 'const r=require("/tmp/rc12-cycle-stop-db.json")[0].results[0];if(r.revision!==1||r.state!=="awaiting_source_verification")throw Error(JSON.stringify(r));console.log("RC12_CYCLE_STOP_D1_PASS",JSON.stringify(r))'
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT stopped FROM runtime_control" >/tmp/rc12-cycle-stop-control.json
+          node -e 'const r=require("/tmp/rc12-cycle-stop-control.json")[0].results;if(r.length!==1||r[0].stopped!==1)throw Error(JSON.stringify(r));console.log("RC12_CYCLE_STOP_CONTROL_PASS")'

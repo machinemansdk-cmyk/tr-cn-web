@@ -45,6 +45,11 @@ export async function runManagedContinuous({persist,port=8802,signal,maxCycles=3
  return runContinuousBatches({signal,intervalMs,maxBatches,sleep,
   // Each managed batch checks durable STOP through its authenticated Worker before executing.
   checkControl:async()=>signal?.aborted?'STOP':'RUN',
-  runBatch:({signal})=>runManagedLocalCycles({persist,port,signal,maxCycles})
+  runBatch:async({signal})=>{
+   const batch=await runManagedLocalCycles({persist,port,signal,maxCycles});
+   // Worker readiness can return STOP before any cycle has started.
+   if(batch?.state==='STOP'&&batch.completed===undefined)return {...batch,completed:0};
+   return batch;
+  }
  });
 }

@@ -21,7 +21,7 @@ jobs:
           import {fetchSnapshot} from './cloudflare/source-fetch.mjs';
           import {extractBusinessPage} from './cloudflare/business-page.mjs';
           import {screenProducts} from './cloudflare/product-match.mjs';
-          const url='https://www.simsmm.com/';
+          const url='https://www.simsmm.com/our-services/';
           let calls=0;
           const transport=async(u,o)=>{
             assert.equal(u,url);calls++;

@@ -1,0 +1,20 @@
+name: RC11 isolated scheduled acceptance
+on:
+  push:
+    branches: [web-rc11-scheduled-acceptance]
+jobs:
+  local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false wrangler@4
+      - run: npx --no-install wrangler --version
+      - working-directory: cloudflare
+        run: |
+          ../node_modules/.bin/wrangler d1 execute DB --local --config wrangler.scheduled-test.toml --file schema.sql
+          ../node_modules/.bin/wrangler d1 execute DB --local --config wrangler.scheduled-test.toml --file scheduled-test-seed.sql
+          ../node_modules/.bin/wrangler d1 execute DB --local --config wrangler.scheduled-test.toml --command "SELECT id,revision,json_extract(body,'$.state') AS state FROM tasks"

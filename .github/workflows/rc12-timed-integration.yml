@@ -99,3 +99,28 @@ jobs:
           node -e 'const r=require("/tmp/rc12-cycle-stop-db.json")[0].results[0];if(r.revision!==1||r.state!=="awaiting_source_verification")throw Error(JSON.stringify(r));console.log("RC12_CYCLE_STOP_D1_PASS",JSON.stringify(r))'
           "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT stopped FROM runtime_control" >/tmp/rc12-cycle-stop-control.json
           node -e 'const r=require("/tmp/rc12-cycle-stop-control.json")[0].results;if(r.length!==1||r[0].stopped!==1)throw Error(JSON.stringify(r));console.log("RC12_CYCLE_STOP_CONTROL_PASS")'
+      - name: Verify cycle continuation after Worker process restart
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-cycle-restart-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file scheduled-test-seed.sql
+          for n in 1 2; do
+            port=$((8794+n))
+            "$w" dev --local --persist-to "$persist" --config "$cfg" --ip 127.0.0.1 --port "$port" >"/tmp/rc12-restart-$n.log" 2>&1 &
+            pid=$!
+            trap 'kill "$pid" 2>/dev/null || true; cat "/tmp/rc12-restart-$n.log"' EXIT
+            for i in $(seq 1 60); do
+              if test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/")" = 404; then break; fi
+              sleep 1
+            done
+            curl -fsS --max-time 60 -X POST "http://127.0.0.1:$port/test/cycle-once" >"/tmp/rc12-restart-$n.json"
+            node -e 'const r=require(process.argv[1]);if(r.state!=="COMPLETE"||r.cycles!==1||r.completed!==1)throw Error(JSON.stringify(r));console.log("RC12_RESTART_CYCLE_PASS",process.argv[2],JSON.stringify(r))' "/tmp/rc12-restart-$n.json" "$n"
+            kill "$pid"; wait "$pid" || true
+            trap - EXIT
+            "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >"/tmp/rc12-restart-db-$n.json"
+            node -e 'const n=Number(process.argv[2]),r=require(process.argv[1])[0].results[0];if(r.revision!==n||r.state!==["awaiting_source_verification","lead_review_pending"][n-1])throw Error(JSON.stringify(r));console.log("RC12_RESTART_D1_PASS",JSON.stringify(r))' "/tmp/rc12-restart-db-$n.json" "$n"
+          done

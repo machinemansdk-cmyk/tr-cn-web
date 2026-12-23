@@ -652,3 +652,14 @@ test("product page plan uses observed same-origin services links without grantin
  const result=productPagePlan({businessPages:[{lei:null,result:{state:"received",source:"https://www.simsmm.com/",links}}]});
  assert.equal(result.length,1);assert.equal(result[0].url,links[0].url);assert.equal(result[0].requiresTrustedAllowlist,true);
 });
+
+test("country discovery rejects off-country results and retains observed Turkish entity",async()=>{
+ const {discoverCountryCompanies}=await import("./country-discovery.mjs");
+ let calls=0;
+ const result=await discoverCountryCompanies("Alüminyum","TR",{transport:async(url)=>{
+ calls++;const p=new URL(url).searchParams;assert.equal(p.get("filter[entity.legalAddress.country]"),"TR");
+ return new Response(JSON.stringify({data:[{id:"9845008539C41E577C26",attributes:{entity:{legalName:{name:"ZAHİT ALUMINYUM"},legalAddress:{country:"TR"}}}},{id:"549300TX4QTJF2HXRT35",attributes:{entity:{legalName:{name:"Aluminium Duffel"},legalAddress:{country:"BE"}}}}]}));
+ }});
+ assert.equal(calls,1);assert.equal(result.candidates.length,1);assert.equal(result.candidates[0].country,"TR");assert.equal(result.candidates[0].tradeRoleVerified,false);
+ assert.equal((await discoverCountryCompanies("Alüminyum","Turkey")).state,"HOLD");
+});

@@ -16,9 +16,10 @@ export async function runContinuousBatches({runBatch,checkControl,signal,interva
   if(!batch||!Number.isSafeInteger(batch.completed)||batch.completed<0||!Number.isSafeInteger(completed+batch.completed))return result('HOLD');
   completed+=batch.completed;
   if(signal?.aborted||batch.state==='STOP')return result('STOP');
-  if(batch.state!=='COMPLETE'||batch.completed===0)return result('HOLD');
+  if(batch.state!=='IDLE'&&(batch.state!=='COMPLETE'||batch.completed===0))return result('HOLD');
+  // Count bounded polling attempts separately from completed research tasks.
   batches++;
-  if(batches>=maxBatches)return result('COMPLETE');
+  if(batches>=maxBatches)return result(batch.state==='IDLE'?'IDLE':'COMPLETE');
   try{await sleep(intervalMs,signal);}catch{return result(signal?.aborted?'STOP':'HOLD');}
  }
  return result('COMPLETE');

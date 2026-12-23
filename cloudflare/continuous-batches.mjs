@@ -1,7 +1,7 @@
 import {setTimeout as delay} from 'node:timers/promises';
 
 // Explicit opt-in loop; durable task state and budget remain owned by the engine.
-export async function runContinuousBatches({runBatch,checkControl,signal,intervalMs=60000,maxBatches=Infinity,sleep=(ms,signal)=>delay(ms,undefined,{signal})}={}){
+export async function runContinuousBatches({runBatch,checkControl,signal,intervalMs=60000,maxBatches=Infinity,checkDuringWait,sleep=(ms,signal)=>delay(ms,undefined,{signal})}={}){
  if(typeof runBatch!=='function'||typeof checkControl!=='function'||typeof sleep!=='function'||!Number.isSafeInteger(intervalMs)||intervalMs<1000||intervalMs>300000||!(maxBatches===Infinity||(Number.isSafeInteger(maxBatches)&&maxBatches>=1)))throw new TypeError('Invalid continuous batch options');
  let batches=0,completed=0;
  const result=state=>({state,batches,completed});
@@ -20,7 +20,17 @@ export async function runContinuousBatches({runBatch,checkControl,signal,interva
   // Count bounded polling attempts separately from completed research tasks.
   batches++;
   if(batches>=maxBatches)return result(batch.state==='IDLE'?'IDLE':'COMPLETE');
-  try{await sleep(intervalMs,signal);}catch{return result(signal?.aborted?'STOP':'HOLD');}
+  try{
+   if(!checkDuringWait)await sleep(intervalMs,signal);
+   else for(let remaining=intervalMs;remaining>0;){
+    const slice=Math.min(1000,remaining);
+    await sleep(slice,signal);remaining-=slice;
+    if(signal?.aborted)return result('STOP');
+    const state=await checkDuringWait({signal});
+    if(state==='STOP')return result('STOP');
+    if(state!=='RUN')return result('HOLD');
+   }
+  }catch{return result(signal?.aborted?'STOP':'HOLD');}
  }
  return result('COMPLETE');
 }

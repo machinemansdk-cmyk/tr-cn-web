@@ -213,5 +213,27 @@
     "taskUnchanged": true,
     "scope": "isolated local D1, persisted STOP between independent managed Worker batches",
     "productionDeploymentPerformed": false
+  },
+  "idleResumeVerified": {
+    "sourceCommit": "15548d5c27149919c982cddcce21a8cd4f6407ea",
+    "candidateRun": 51431664064,
+    "candidateJob": 158925893739,
+    "integrationRun": 51431664213,
+    "integrationJob": 158925893777,
+    "regressionTests": 122,
+    "passed": 122,
+    "failed": 0,
+    "skipped": 0,
+    "hashesVerified": 4,
+    "marker": "RC12_IDLE_RESUME_PASS",
+    "result": {
+      "state": "COMPLETE",
+      "batches": 2,
+      "completed": 1,
+      "waits": 1,
+      "revision": 1
+    },
+    "scope": "Isolated local D1; empty queue followed by synthetic offline fixture; injected wait callback",
+    "productionDeploymentPerformed": false
   }
 }

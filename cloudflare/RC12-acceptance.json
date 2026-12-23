@@ -92,5 +92,30 @@
     },
     "cloudDeployment": "HOLD",
     "productionDeploymentPerformed": false
+  },
+  "parentProcessVerified": {
+    "regression": {
+      "sourceCommit": "714a0cec67a03a97d08c0b1d2eb4d34615ea5a95",
+      "runId": 51410043223,
+      "jobId": 158851530349,
+      "tests": 104,
+      "passed": 104,
+      "failed": 0,
+      "skipped": 0,
+      "verifiedHashes": 4
+    },
+    "localD1": {
+      "sourceCommit": "dea15d8a1bdfa133eb3a929c9815c7ef791b65af",
+      "runId": 51404848065,
+      "jobId": 158833439610,
+      "passedChecks": 22,
+      "revision": 2,
+      "state": "lead_review_pending",
+      "parentStop": "STOP",
+      "stopPreservedTask": true
+    },
+    "realReconnect": "PENDING",
+    "cloudDeployment": "HOLD",
+    "productionDeploymentPerformed": false
   }
 }

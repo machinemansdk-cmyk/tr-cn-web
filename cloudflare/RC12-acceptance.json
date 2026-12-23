@@ -235,5 +235,31 @@
     },
     "scope": "Isolated local D1; empty queue followed by synthetic offline fixture; injected wait callback",
     "productionDeploymentPerformed": false
+  },
+  "idleCliVerified": {
+    "fixCommit": "80f9eb42036496c89b7385c615b2301f0c661a89",
+    "testCommit": "0c7991ecbea7eee50a9d438512fb235ffded0f47",
+    "candidateRun": 51432612305,
+    "candidateJob": 158929155964,
+    "integrationRun": 51432612265,
+    "integrationJob": 158929156365,
+    "regressionTests": 122,
+    "passed": 122,
+    "failed": 0,
+    "skipped": 0,
+    "hashesVerified": 4,
+    "markers": [
+      "RC12_IDLE_CLI_PASS",
+      "RC12_IDLE_CLI_D1_PASS"
+    ],
+    "result": {
+      "state": "IDLE",
+      "batches": 1,
+      "completed": 0,
+      "exitCode": 0,
+      "taskCount": 0
+    },
+    "scope": "Isolated local D1 and real managed CLI process",
+    "productionDeploymentPerformed": false
   }
 }

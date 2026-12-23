@@ -321,3 +321,33 @@ jobs:
           node -e 'const r=require("/tmp/continuous-batches-result.json");if(r.state!=="COMPLETE"||r.batches!==2||r.completed!==2)throw Error(JSON.stringify(r));console.log("RC12_CONTINUOUS_BATCH_PASS",JSON.stringify(r))'
           "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/continuous-batches-db.json
           node -e 'const r=require("/tmp/continuous-batches-db.json")[0].results[0];if(r.revision!==2||r.state!=="lead_review_pending")throw Error(JSON.stringify(r));console.log("RC12_CONTINUOUS_BATCH_D1_PASS",JSON.stringify(r))'
+
+      - name: Verify durable STOP between independent Worker batches
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-batch-stop-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file scheduled-test-seed.sql
+          RC12_LOCAL_ONLY=true node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync} from 'node:child_process';
+          import {runManagedContinuous} from './local-managed-entry.mjs';
+          const persist=process.env.RUNNER_TEMP+'/rc12-batch-stop-d1';
+          const sql=command=>execFileSync('../node_modules/.bin/wrangler',['d1','execute','DB','--local','--persist-to',persist,'--config','wrangler.timed-integration.toml','--json','--command',command],{encoding:'utf8'});
+          const snapshot=()=>JSON.parse(sql("SELECT revision,body FROM tasks WHERE id='rc11-scheduled-fixture'"))[0].results[0];
+          let before,waits=0;
+          const result=await runManagedContinuous({persist,port:8806,maxCycles:1,intervalMs:1000,maxBatches:2,sleep:async()=>{
+            assert.equal(++waits,1);
+            before=snapshot();
+            assert.equal(before.revision,1);
+            sql('UPDATE runtime_control SET stopped=1 WHERE id=1');
+          }});
+          assert.equal(waits,1);
+          assert.deepEqual(result,{state:'STOP',batches:1,completed:1});
+          assert.deepEqual(snapshot(),before);
+          assert.equal(JSON.parse(sql('SELECT stopped FROM runtime_control WHERE id=1'))[0].results[0].stopped,1);
+          console.log('RC12_BATCH_STOP_PASS',JSON.stringify({...result,revision:before.revision,taskUnchanged:true}));
+          JS

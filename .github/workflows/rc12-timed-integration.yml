@@ -145,3 +145,27 @@ jobs:
           kill "$pid"; wait "$pid" || true
           "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/rc12-recovery-db.json
           node -e 'const r=require("/tmp/rc12-recovery-db.json")[0].results[0];if(r.revision!==2||r.state!=="lead_review_pending")throw Error(JSON.stringify(r));console.log("RC12_RECOVERY_D1_PASS",JSON.stringify(r))'
+      - name: Verify durable STOP during startup retry
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-recovery-stop-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file scheduled-test-seed.sql
+          query="SELECT revision,body FROM tasks WHERE id='rc11-scheduled-fixture'"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "$query" >/tmp/recovery-before.json
+          "$w" dev --local --persist-to "$persist" --config "$cfg" --ip 127.0.0.1 --port 8798 >/tmp/rc12-recovery-stop.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc12-recovery-stop.log' EXIT
+          for i in $(seq 1 60); do
+            if test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8798/)" = 404; then break; fi
+            sleep 1
+          done
+          curl -fsS --max-time 60 -X POST http://127.0.0.1:8798/test/recovery-stop >/tmp/recovery-stop.json
+          node -e 'const r=require("/tmp/recovery-stop.json");if(r.state!=="STOP"||r.attempts!==1)throw Error(JSON.stringify(r));console.log("RC12_RECOVERY_STOP_PASS",JSON.stringify(r))'
+          kill "$pid"; wait "$pid" || true
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "$query" >/tmp/recovery-after.json
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT stopped FROM runtime_control WHERE id=1" >/tmp/recovery-control.json
+          node -e 'const a=require("/tmp/recovery-before.json")[0].results,b=require("/tmp/recovery-after.json")[0].results,c=require("/tmp/recovery-control.json")[0].results;if(a.length!==1||JSON.stringify(a)!==JSON.stringify(b)||c[0]?.stopped!==1)throw Error("STOP persistence failed");console.log("RC12_RECOVERY_STOP_D1_PASS")'

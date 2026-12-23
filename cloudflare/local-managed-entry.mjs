@@ -34,6 +34,7 @@ export async function runManagedLocalCycles({persist,port=8802,signal,maxCycles=
  return withLocalWorker({persist,port,signal,run:({baseUrl,signal})=>runCycles({maxCycles,signal,runCycle:async()=>{
   const r=await runLocalRecoveryParent({baseUrl,signal});
   if(r.state==='STOP')return {state:'STOP',completed:0};
+  if(r.state==='IDLE'&&r.result?.completed===0)return {state:'IDLE',completed:0};
   if(r.state==='COMPLETE'&&r.result?.completed===1)return {state:'COMPLETE',completed:1};
   return {state:'HOLD',completed:0};
  }})});

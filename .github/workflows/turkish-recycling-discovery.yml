@@ -20,7 +20,7 @@ jobs:
           import assert from 'node:assert/strict';
           import {discoverCompanies} from './cloudflare/company-discovery.mjs';
           let calls=0;
-          const result=await discoverCompanies('Alüminyum Geri Dönüşüm',{transport:async(u,o)=>{
+          const result=await discoverCompanies('Alüminyum',{transport:async(u,o)=>{
             calls++;assert.equal(new URL(u).hostname,'api.gleif.org');
             const r=await fetch(u,o);console.log('HTTP',r.status);return r;
           }});

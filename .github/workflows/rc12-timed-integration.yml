@@ -169,3 +169,26 @@ jobs:
           "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "$query" >/tmp/recovery-after.json
           "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT stopped FROM runtime_control WHERE id=1" >/tmp/recovery-control.json
           node -e 'const a=require("/tmp/recovery-before.json")[0].results,b=require("/tmp/recovery-after.json")[0].results,c=require("/tmp/recovery-control.json")[0].results;if(a.length!==1||JSON.stringify(a)!==JSON.stringify(b)||c[0]?.stopped!==1)throw Error("STOP persistence failed");console.log("RC12_RECOVERY_STOP_D1_PASS")'
+      - name: Verify real parent and child process D1 continuation
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-parent-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file scheduled-test-seed.sql
+          "$w" dev --local --persist-to "$persist" --config "$cfg" --ip 127.0.0.1 --port 8799 >/tmp/rc12-parent.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc12-parent.log' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8799/test/control >/dev/null; then break; fi
+            sleep 1
+          done
+          for i in 1 2; do
+            RC12_LOCAL_ONLY=true node local-recovery-parent.mjs http://127.0.0.1:8799/ >/tmp/rc12-parent-result.json
+            node -e 'const r=require("/tmp/rc12-parent-result.json");if(r.state!=="COMPLETE"||r.restarts!==0)throw Error(JSON.stringify(r));console.log("RC12_PARENT_CHILD_PASS",JSON.stringify(r))'
+          done
+          kill "$pid"; wait "$pid" || true
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/rc12-parent-db.json
+          node -e 'const r=require("/tmp/rc12-parent-db.json")[0].results[0];if(r.revision!==2||r.state!=="lead_review_pending")throw Error(JSON.stringify(r));console.log("RC12_PARENT_D1_PASS",JSON.stringify(r))'

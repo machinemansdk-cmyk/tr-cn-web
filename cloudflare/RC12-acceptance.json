@@ -290,5 +290,19 @@
     "additionalBatches": 0,
     "scope": "Real isolated SQLite, simulated wait and batch",
     "productionDeploymentPerformed": false
+  },
+  "waitRecoveryVerified": {
+    "sourceCommit": "ef1d465a9df94f027a4e9e43bbcb6977e5afccaa",
+    "candidateRun": 51449897579,
+    "integrationRun": 51449897506,
+    "integrationJob": 158988436854,
+    "state": "COMPLETE",
+    "batches": 2,
+    "completed": 2,
+    "waits": 2,
+    "revision": 2,
+    "taskState": "lead_review_pending",
+    "scope": "Isolated local D1; simulated wait and temporary directory rename; replacement identity unverified",
+    "productionDeploymentPerformed": false
   }
 }

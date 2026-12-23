@@ -465,15 +465,15 @@ test("served research script sends correct three task payloads and ignores clear
  const vm=await import("node:vm");
  const {researchUI}=await import("./research-ui.mjs");
  const source=await researchUI("/research.js").text();
- const elements=Object.fromEntries(["task","token","id","prompt","year","reporter","partner","hs","flow","keyword","trade","discovery","query","clear","status","result"].map(id=>[id,{value:"",textContent:"",reportValidity:()=>true,addEventListener(type,fn){this[type]=fn;}}]));
+ const elements=Object.fromEntries(["task","token","id","prompt","year","reporter","partner","hs","flow","keyword","country","trade","discovery","query","clear","status","result"].map(id=>[id,{value:"",textContent:"",reportValidity:()=>true,addEventListener(type,fn){this[type]=fn;}}]));
  Object.assign(elements.token,{value:"synthetic-token"});
- for(const [id,value] of Object.entries({id:"sample",prompt:"research",year:"2024",reporter:"792",partner:"0",hs:"7602",flow:"X",keyword:" Aluminium "}))elements[id].value=value;
+ for(const [id,value] of Object.entries({id:"sample",prompt:"research",year:"2024",reporter:"792",partner:"0",hs:"7602",flow:"X",keyword:" Aluminium ",country:"tr"}))elements[id].value=value;
  const calls=[];let release;
  const context=vm.createContext({document:{getElementById:id=>elements[id]},AbortSignal,fetch:(url,opts)=>{calls.push({url,body:opts.body?JSON.parse(opts.body):null});return new Promise(resolve=>{release=()=>resolve(new Response(JSON.stringify({created:true})));});}});
  vm.runInContext(source,context);
  const settle=()=>new Promise(resolve=>setImmediate(resolve));
  elements.trade.click();assert.equal(calls[0].url,"/api/tasks/trade");assert.equal(calls[0].body.query.hs,"7602");release();await settle();
- elements.discovery.click();assert.equal(calls[1].url,"/api/tasks/discovery");assert.equal(calls[1].body.keyword,"Aluminium");release();await settle();
+ elements.discovery.click();assert.equal(calls[1].url,"/api/tasks/discovery");assert.equal(calls[1].body.keyword,"Aluminium");assert.equal(calls[1].body.country,"TR");release();await settle();
  elements.task.submit({preventDefault(){}});assert.equal(calls[2].url,"/api/tasks");assert.equal(calls[2].body.prompt,"research");
  elements.clear.click();release();await settle();assert.equal(elements.result.textContent,"");assert.equal(elements.status.textContent,"");assert.equal(elements.token.value,"");
 });
@@ -556,7 +556,7 @@ test("company page scheduler retains public evidence with trusted URL policy and
 test("research console displays evidence counts without losing raw report or marking outreach authorized",async()=>{
  const vm=await import("node:vm");
  const {researchUI}=await import("./research-ui.mjs");
- const elements=Object.fromEntries(["task","token","id","prompt","year","reporter","partner","hs","flow","keyword","trade","discovery","query","clear","status","result"].map(id=>[id,{value:"",textContent:"",reportValidity:()=>true,addEventListener(){}}]));
+ const elements=Object.fromEntries(["task","token","id","prompt","year","reporter","partner","hs","flow","keyword","country","trade","discovery","query","clear","status","result"].map(id=>[id,{value:"",textContent:"",reportValidity:()=>true,addEventListener(){}}]));
  elements.id.value="test";elements.token.value="synthetic";
  const report={registryResults:[{}],profileResults:[{},{}],businessPages:[{}],outreachAllowed:false};
  const context=vm.createContext({document:{getElementById:id=>elements[id]},AbortSignal,fetch:async()=>new Response(JSON.stringify({report}))});
@@ -613,7 +613,7 @@ test("mirror scheduler preserves annual research and consumes one quota only",as
 test("research console displays mirror discrepancy without hiding original data",async()=>{
  const vm=await import("node:vm");
  const {researchUI}=await import("./research-ui.mjs");
- const elements=Object.fromEntries(["task","token","id","prompt","year","reporter","partner","hs","flow","keyword","trade","discovery","query","clear","status","result"].map(id=>[id,{value:"",textContent:"",reportValidity:()=>true,addEventListener(){}}]));
+ const elements=Object.fromEntries(["task","token","id","prompt","year","reporter","partner","hs","flow","keyword","country","trade","discovery","query","clear","status","result"].map(id=>[id,{value:"",textContent:"",reportValidity:()=>true,addEventListener(){}}]));
  elements.id.value="test";elements.token.value="synthetic";
  const report={mirror:{state:"received",requiresReconciliation:true,valueRatio:631872/49988},outreachAllowed:false};
  const context=vm.createContext({document:{getElementById:id=>elements[id]},AbortSignal,fetch:async()=>new Response(JSON.stringify({report}))});

@@ -171,5 +171,27 @@
     "foreignServerPreserved": true,
     "scope": "isolated local Worker and D1; foreign HTTP endpoint rejection",
     "productionDeploymentPerformed": false
+  },
+  "continuousBatchesVerified": {
+    "sourceCommit": "bd780b47d3b0c6784b7998cd3c3f6c4e6176f967",
+    "moduleCommit": "d87918fdd7299b05bac325bf70010ab44d350589",
+    "cliCommit": "fd2483a2d86daff9b23f0e57ec4dfe1bf2a310ff",
+    "candidateRun": 51426237018,
+    "candidateJob": 158907182446,
+    "integrationRun": 51426237414,
+    "integrationJob": 158907184028,
+    "regressionPassed": 112,
+    "regressionFailed": 0,
+    "regressionSkipped": 0,
+    "hashesVerified": 4,
+    "integrationPassMarkers": 32,
+    "batches": 2,
+    "completed": 2,
+    "revision": 2,
+    "taskState": "lead_review_pending",
+    "intervalMs": 1000,
+    "scope": "isolated local D1, two independent managed Worker batches",
+    "longTermUnattendedVerified": false,
+    "productionDeploymentPerformed": false
   }
 }

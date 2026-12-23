@@ -65,3 +65,24 @@ jobs:
         run: |
           ../node_modules/.bin/wrangler d1 execute DB --local --config wrangler.scheduled-test.toml --json --command "SELECT revision,body FROM tasks WHERE id='rc11-scheduled-fixture'" > /tmp/rc11-resumed.json
           node -e 'const r=JSON.parse(require("fs").readFileSync("/tmp/rc11-resumed.json","utf8"))[0].results[0]; const b=JSON.parse(r.body); if(r.revision!==2||b.state!=="lead_review_pending"||b.leadExtractionAttempted!==true||b.dossier.answers.length!==2||b.dossier.answers[0].text!=="Synthetic answer A"||b.dossier.answers[1].text!=="Synthetic answer B")throw Error(JSON.stringify(r)); console.log("RC11_RESUME_PASS",r.revision,b.state)'
+      - name: Verify concurrent duplicate synthesis protection
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          ../node_modules/.bin/wrangler d1 execute DB --local --config wrangler.scheduled-test.toml --command "DELETE FROM tasks WHERE id='rc11-scheduled-fixture'"
+          ../node_modules/.bin/wrangler d1 execute DB --local --config wrangler.scheduled-test.toml --file scheduled-test-seed.sql
+          ../node_modules/.bin/wrangler dev --local --test-scheduled --config wrangler.scheduled-test.toml --port 8789 > /tmp/rc11-duplicate.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc11-duplicate.log' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8789/health/db | grep -q '"databaseReady":true'; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8789/health/db | grep -q '"databaseReady":true'
+          url='http://127.0.0.1:8789/__scheduled?cron=%2A%2F5%20%2A%20%2A%20%2A%20%2A'
+          curl -fsS "$url" & a=$!
+          curl -fsS "$url" & b=$!
+          wait "$a"; wait "$b"
+          sleep 2
+          test "$(grep -c '^{"state":"awaiting_source_verification"}' /tmp/rc11-duplicate.log)" -eq 1
+          echo RC11_DUPLICATE_SYNTHESIS_PASS

@@ -381,3 +381,17 @@ jobs:
           assert.equal(row.state,'awaiting_source_verification');
           console.log('RC12_IDLE_RESUME_PASS',JSON.stringify({...result,waits,revision:row.revision}));
           JS
+
+      - name: Verify bounded idle CLI exits normally without counting work
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-idle-cli-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --command "UPDATE runtime_control SET stopped=0 WHERE id=1"
+          RC12_LOCAL_ONLY=true node local-managed-entry.mjs "$persist" 8808 continuous 1 1000 1 >/tmp/idle-cli-result.json
+          node -e 'const a=require("node:assert/strict"),r=require("/tmp/idle-cli-result.json");a.deepEqual(r,{state:"IDLE",batches:1,completed:0});console.log("RC12_IDLE_CLI_PASS",JSON.stringify({...r,exitCode:0}))'
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT COUNT(*) AS n FROM tasks" >/tmp/idle-cli-db.json
+          node -e 'const a=require("node:assert/strict");a.equal(require("/tmp/idle-cli-db.json")[0].results[0].n,0);console.log("RC12_IDLE_CLI_D1_PASS")'

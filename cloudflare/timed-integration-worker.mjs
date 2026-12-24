@@ -10,6 +10,13 @@ export default {
       const stopped=env.RESEARCH_ENABLED!=='true'||!env.DB||await control(env.DB).stopped();
       return Response.json({state:stopped?'STOP':'RUN',...(typeof env.RC12_INSTANCE_ID==='string'&&env.RC12_INSTANCE_ID?{instanceId:env.RC12_INSTANCE_ID}:{})},{headers:{'Cache-Control':'no-store'}});
     }
+    if(url.pathname==='/test/receipt-lookup'&&request.method==='GET'&&env.RC12_LOCAL_ONLY==='true'){
+      try{
+        const store=openStore(env.DB);
+        const result=await store.readExecutionReceipt('rc12-receipt-fixture',0,'rc12-receipt-execution');
+        return Response.json(result,{status:result.state==='RECEIPT_MATCH'?200:409,headers:{'Cache-Control':'no-store'}});
+      }catch{return Response.json({state:'HOLD'},{status:409,headers:{'Cache-Control':'no-store'}});}
+    }
     if(url.pathname==='/test/receipt-transaction'&&request.method==='POST'&&env.RC12_LOCAL_ONLY==='true'){
       if(env.RESEARCH_ENABLED!=='true'||!env.DB||await control(env.DB).stopped())return Response.json({state:'HOLD'},{status:409});
       try{

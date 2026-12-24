@@ -372,5 +372,16 @@
     "state": "HOLD",
     "scope": "SQLite-backed test with simulated receipt adapter and lost commit response; opt-in path, not real D1 scheduler integration or cross-process recovery",
     "productionDeploymentPerformed": false
+  },
+  "receiptIdentityRestartVerified": {
+    "state": "PASS",
+    "scope": "SQLite restart with simulated receipt lookup; not production D1 recovery",
+    "commit": "b7db1a219ae1b9abfd9e424d006faaecdf415cb1",
+    "runId": 51576653217,
+    "jobId": 159408202413,
+    "tests": 187,
+    "pass": 187,
+    "fail": 0,
+    "skipped": 0
   }
 }

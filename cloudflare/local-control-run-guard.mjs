@@ -1,4 +1,4 @@
-import {openSync,closeSync,fsyncSync,writeFileSync,realpathSync,fstatSync,constants} from 'node:fs';
+import {openSync,closeSync,fsyncSync,writeFileSync,realpathSync,fstatSync,lstatSync,constants} from 'node:fs';
 import {resolve,dirname} from 'node:path';
 import {readPersistentHold} from './local-control-hold-latch.mjs';
 import {verifyIdentityAnchor} from './local-control-identity-anchor.mjs';
@@ -25,4 +25,17 @@ export function acquireRunGuard(anchorPath,identity){
  }
  if(ready)ownedLocks.set(lockPath,lockIdentity);
  return ready?'ACQUIRED':'HOLD';
+}
+
+// Read-only ownership check; does not authorize removal.
+export function verifyOwnedRunGuard(anchorPath){
+ try{
+  if(process.env.RC12_LOCAL_ONLY!=='true'||typeof anchorPath!=='string'||!anchorPath)return 'HOLD';
+  const anchor=resolve(anchorPath),path=anchor+'.running';
+  if(realpathSync(dirname(anchor))!==dirname(anchor))return 'HOLD';
+  const expected=ownedLocks.get(path);
+  if(!expected)return 'HOLD';
+  const stat=lstatSync(path,{bigint:true});
+  return stat.isFile()&&String(stat.dev)===expected.dev&&String(stat.ino)===expected.ino?'MATCH':'HOLD';
+ }catch{return 'HOLD';}
 }

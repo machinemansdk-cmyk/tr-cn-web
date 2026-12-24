@@ -39,3 +39,24 @@ export function readLocalControlSnapshot(persist){
   return stopped===1?{state:'STOP',identity}:stopped===0?{state:'RUN',identity}:hold;
  }catch{return hold;}
 }
+
+// Read-only observation, not proof that a particular execution committed changes.
+export function readLocalTaskVersions(persist){
+ const hold={state:'HOLD',identity:null,tasks:[]};
+ let db;
+ try{
+  const initial=readLocalControlSnapshot(persist);
+  if(initial.state!=='RUN'||!initial.identity)return hold;
+  const {path,dev,ino}=initial.identity;
+  const matches=()=>{const s=lstatSync(path,{bigint:true});return s.isFile()&&realpathSync(path)===path&&String(s.dev)===dev&&String(s.ino)===ino;};
+  if(!matches())return hold;
+  db=new DatabaseSync(path,{readOnly:true});
+  const tasks=db.prepare('SELECT id,revision FROM tasks ORDER BY id LIMIT 10001').all();
+  if(tasks.length>10000||tasks.some(t=>typeof t.id!=='string'||!t.id||!Number.isSafeInteger(t.revision)||t.revision<0))return hold;
+  db.close();db=undefined;
+  const final=readLocalControlSnapshot(persist);
+  if(!matches()||final.state!=='RUN'||!final.identity||['path','dev','ino'].some(k=>final.identity[k]!==initial.identity[k]))return hold;
+  return {state:'SNAPSHOT',identity:initial.identity,tasks:tasks.map(({id,revision})=>({id,revision}))};
+ }catch{return hold;}
+ finally{if(db)try{db.close();}catch{}}
+}

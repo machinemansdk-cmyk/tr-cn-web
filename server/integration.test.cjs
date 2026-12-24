@@ -74,3 +74,22 @@ test("receipt reconciliation after committed result response loss never replays 
   assert.equal(base.load("receipt").revision,2);assert.equal(base.load("receipt").records.length,1);
  }finally{base.close();}
 });
+
+
+test("restart preserves uncertain execution identity and never replays AI",async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"trcn-receipt-restart-"));
+ let base;
+ try{
+  const file=path.join(dir,"tasks.db");
+  base=openStore(file);base.create("restart","synthetic");
+  const providers=[{id:"qwen",region:"china",authorized:true,available:true,cost:0,remaining:1,model:"mock",key:"mock",policy:{remaining:1}}];
+  let calls=0,reads=0,identity;
+  const makeStore=()=>({...base,receiptResultEnabled:true,compareAndSetWithReceipt:async()=>{assert.fail("unexpected write");},readExecutionReceipt:async(id,revision,executionId)=>{reads++;assert.equal(id,"restart");assert.equal(revision,1);assert.equal(executionId,identity);return {state:"HOLD"};}});
+  const step=()=>advance({id:"restart",store:makeStore(),providers,scheduler:globalThis.TRCNScheduler,evidence:globalThis.TRCNEvidence,requestAI:async()=>{calls++;throw Error("synthetic uncertain request");},signal:new AbortController().signal});
+  assert.equal((await step()).state,"HOLD");
+  const before=base.load("restart");identity=before.resultExecutionId;
+  assert.equal(typeof identity,"string");assert.ok(identity.length>0);assert.equal(before.resultRevisionBefore,1);assert.equal(before.state,"inflight");
+  base.close();base=openStore(file);
+  assert.equal((await step()).state,"HOLD");assert.equal(calls,1);assert.equal(reads,1);assert.deepEqual(base.load("restart"),before);
+ }finally{if(base)base.close();fs.rmSync(dir,{recursive:true,force:true});}
+});

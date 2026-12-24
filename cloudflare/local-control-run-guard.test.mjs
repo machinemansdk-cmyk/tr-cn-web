@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync,writeFileSync,existsSync,symlinkSync,renameSync} from
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {acquireRunGuard,verifyOwnedRunGuard,checkRunGuardRelease} from './local-control-run-guard.mjs';
+import {acquireRunGuard,verifyOwnedRunGuard,checkRunGuardRelease,checkRunGuardOutcome} from './local-control-run-guard.mjs';
 function fixture(t){
  const root=mkdtempSync(join(tmpdir(),'rc12-guard-')),anchor=join(root,'identity.json'),identity={path:join(root,'db.sqlite'),dev:'1',ino:'2'},old=process.env.RC12_LOCAL_ONLY;
  process.env.RC12_LOCAL_ONLY='true';
@@ -26,3 +26,7 @@ test('fresh process and disabled mode cannot verify ownership',t=>{const {anchor
 test('release preliminary checks match without removing guard',t=>{const {anchor,identity}=fixture(t);assert.equal(acquireRunGuard(anchor,identity),'ACQUIRED');assert.equal(checkRunGuardRelease(anchor,identity),'CHECKS_MATCH');assert.equal(existsSync(anchor+'.running'),true);});
 test('persistent HOLD blocks preliminary release checks',t=>{const {anchor,identity}=fixture(t);assert.equal(acquireRunGuard(anchor,identity),'ACQUIRED');writeFileSync(anchor+'.hold','');assert.equal(checkRunGuardRelease(anchor,identity),'HOLD');assert.equal(existsSync(anchor+'.running'),true);});
 test('identity mismatch and missing guard block preliminary release checks',t=>{const {anchor,identity}=fixture(t);assert.equal(acquireRunGuard(anchor,identity),'ACQUIRED');assert.equal(checkRunGuardRelease(anchor,{...identity,ino:'3'}),'HOLD');assert.equal(existsSync(anchor+'.running'),true);renameSync(anchor+'.running',anchor+'.original');assert.equal(checkRunGuardRelease(anchor,identity),'HOLD');assert.equal(existsSync(anchor+'.original'),true);});
+
+test('guard outcome accepts positive completion and zero idle',()=>{assert.equal(checkRunGuardOutcome({state:'COMPLETE',completed:1}),'RESULT_MATCH');assert.equal(checkRunGuardOutcome({state:'IDLE',completed:0}),'RESULT_MATCH');});
+test('guard outcome rejects STOP HOLD and contradictory results',()=>{for(const result of [{state:'STOP',completed:0},{state:'HOLD',completed:1},{state:'COMPLETE',completed:0},{state:'IDLE',completed:1},{state:'UNKNOWN',completed:0}])assert.equal(checkRunGuardOutcome(result),'HOLD');});
+test('guard outcome rejects malformed counts and exceptions',()=>{for(const result of [null,undefined,{},...[-1,1.5,Infinity,NaN,'1',Number.MAX_SAFE_INTEGER+1].map(completed=>({state:'COMPLETE',completed})),{get completed(){throw new Error('unreadable');}}])assert.equal(checkRunGuardOutcome(result),'HOLD');});

@@ -57,6 +57,11 @@ async function advance({id,store,providers,scheduler,evidence,requestAI,signal})
    let receipt;
    try{receipt=await store.readExecutionReceipt(id,revision,executionId);}catch{return {state:"HOLD",reason:"receipt lookup failed"};}
    if(receipt?.state!=="RECEIPT_MATCH"||receipt.executionId!==executionId||receipt.taskId!==id||receipt.revisionBefore!==revision||receipt.revisionAfter!==revision+1||receipt.currentRevision!==revision+1)return {state:"HOLD",reason:"result persistence uncertain"};
+   // Re-read the durable result before reporting a reconciled commit.
+   let saved;
+   try{saved=await store.load(id);}catch{return {state:"HOLD",reason:"result reload failed"};}
+   if(signal.aborted)return {state:"STOP"};
+   if(!saved||saved.revision!==revision+1||saved.state!=="ready"||saved.resultExecutionId!==executionId||saved.resultRevisionBefore!==revision||JSON.stringify(saved.records)!==JSON.stringify(records))return {state:"HOLD",reason:"result reload mismatch"};
    // A matching receipt proves the write, but does not authorize further execution.
    return {state:signal.aborted?"STOP":"HOLD",reason:"result committed; control recheck required",receipt};
   }

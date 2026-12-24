@@ -383,5 +383,29 @@
     "pass": 187,
     "fail": 0,
     "skipped": 0
+  },
+  "researchReceiptD1Verified": {
+    "state": "PASS",
+    "scope": "isolated local D1, synthetic AI transport, not production",
+    "commit": "15fed696bd98c9dd5cead4b642918f797e4904cc",
+    "runId": 51580686876,
+    "jobId": 159421692208,
+    "marker": "RC12_RESEARCH_RECEIPT_PASS",
+    "tickState": "ready_for_synthesis",
+    "calls": 2,
+    "revision": 5,
+    "records": 2,
+    "receiptCount": 2
+  },
+  "inflightRecoveryD1Verified": {
+    "state": "PASS",
+    "scope": "isolated local D1, synthetic AI transport, not production",
+    "commit": "15fed696bd98c9dd5cead4b642918f797e4904cc",
+    "runId": 51580686876,
+    "jobId": 159421692208,
+    "marker": "RC12_INFLIGHT_RECOVERY_PASS",
+    "tickState": "HOLD",
+    "calls": 0,
+    "unchanged": true
   }
 }

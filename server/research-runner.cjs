@@ -9,6 +9,16 @@ async function advance({id,store,providers,scheduler,evidence,requestAI,signal})
  let task=await store.load(id);
  if(!task||!Array.isArray(task.records))throw Error("invalid task");
  if(signal.aborted)return {state:"STOP"};
+ // Recover evidence only; a receipt never authorizes replay of an uncertain AI request.
+ if(store.receiptResultEnabled===true&&task.state==="inflight"&&typeof task.resultExecutionId==="string"&&Number.isSafeInteger(task.resultRevisionBefore)){
+  if(typeof store.readExecutionReceipt!=="function")return {state:"HOLD",reason:"receipt interface missing"};
+  try{
+   const receipt=await store.readExecutionReceipt(id,task.resultRevisionBefore,task.resultExecutionId);
+   if(signal.aborted)return {state:"STOP"};
+   if(receipt?.state==="RECEIPT_MATCH"&&receipt.executionId===task.resultExecutionId&&receipt.taskId===id&&receipt.revisionBefore===task.resultRevisionBefore&&receipt.revisionAfter===task.resultRevisionBefore+1&&receipt.currentRevision===receipt.revisionAfter)return {state:"HOLD",reason:"persisted receipt found; control recheck required",receipt};
+  }catch{return {state:"HOLD",reason:"receipt lookup failed"};}
+  return {state:"HOLD",reason:"persisted request outcome uncertain"};
+ }
  if(["inflight","HOLD","completed"].includes(task.state))return {state:task.state==="inflight"?"HOLD":task.state};
  const review=evidence.review(task.records);
  const plan=scheduler.next({state:task.state,chinaEvidence:review.records.some(x=>x.region==="china"),internationalEvidence:review.records.some(x=>x.region==="international")},providers,signal.aborted);

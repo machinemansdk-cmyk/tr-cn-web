@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,writeFileSync,existsSync,symlinkSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync,existsSync,symlinkSync,renameSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {acquireRunGuard} from './local-control-run-guard.mjs';
+import {acquireRunGuard,verifyOwnedRunGuard} from './local-control-run-guard.mjs';
 function fixture(t){
  const root=mkdtempSync(join(tmpdir(),'rc12-guard-')),anchor=join(root,'identity.json'),identity={path:join(root,'db.sqlite'),dev:'1',ino:'2'},old=process.env.RC12_LOCAL_ONLY;
  process.env.RC12_LOCAL_ONLY='true';
@@ -18,3 +18,7 @@ test('mismatched identity prevents acquisition',t=>{const {anchor,identity}=fixt
 test('fresh process cannot reclaim unresolved guard',t=>{const {anchor,identity}=fixture(t);const url=new URL('./local-control-run-guard.mjs',import.meta.url).href;const script='import {acquireRunGuard} from '+JSON.stringify(url)+'; console.log(acquireRunGuard(process.argv[1],JSON.parse(process.argv[2])));';const run=()=>execFileSync(process.execPath,['--input-type=module','-e',script,anchor,JSON.stringify(identity)],{encoding:'utf8'}).trim();assert.equal(run(),'ACQUIRED');assert.equal(run(),'HOLD');});
 test('partial or symlink guard blocks acquisition',t=>{const {anchor,identity}=fixture(t);writeFileSync(anchor+'.running','');assert.equal(acquireRunGuard(anchor,identity),'HOLD');rmSync(anchor+'.running');symlinkSync(anchor+'.missing',anchor+'.running');assert.equal(acquireRunGuard(anchor,identity),'HOLD');});
 test('missing anchor and disabled local mode fail closed',t=>{const {anchor,identity}=fixture(t);assert.equal(acquireRunGuard(anchor+'.missing',identity),'HOLD');process.env.RC12_LOCAL_ONLY='false';assert.equal(acquireRunGuard(anchor,identity),'HOLD');assert.equal(existsSync(anchor+'.running'),false);});
+
+test('owned guard matches after failed duplicate acquisition',t=>{const {anchor,identity}=fixture(t);assert.equal(verifyOwnedRunGuard(anchor),'HOLD');assert.equal(acquireRunGuard(anchor,identity),'ACQUIRED');assert.equal(verifyOwnedRunGuard(anchor),'MATCH');assert.equal(acquireRunGuard(anchor,identity),'HOLD');assert.equal(verifyOwnedRunGuard(anchor),'MATCH');});
+test('replacement guard and symlink fail ownership check',t=>{const {anchor,identity}=fixture(t);assert.equal(acquireRunGuard(anchor,identity),'ACQUIRED');renameSync(anchor+'.running',anchor+'.original');assert.equal(verifyOwnedRunGuard(anchor),'HOLD');writeFileSync(anchor+'.running','replacement');assert.equal(verifyOwnedRunGuard(anchor),'HOLD');rmSync(anchor+'.running');symlinkSync(anchor+'.original',anchor+'.running');assert.equal(verifyOwnedRunGuard(anchor),'HOLD');});
+test('fresh process and disabled mode cannot verify ownership',t=>{const {anchor,identity}=fixture(t);assert.equal(acquireRunGuard(anchor,identity),'ACQUIRED');const url=new URL('./local-control-run-guard.mjs',import.meta.url).href;const script='import {verifyOwnedRunGuard} from '+JSON.stringify(url)+'; console.log(verifyOwnedRunGuard(process.argv[1]));';assert.equal(execFileSync(process.execPath,['--input-type=module','-e',script,anchor],{encoding:'utf8'}).trim(),'HOLD');process.env.RC12_LOCAL_ONLY='false';assert.equal(verifyOwnedRunGuard(anchor),'HOLD');});

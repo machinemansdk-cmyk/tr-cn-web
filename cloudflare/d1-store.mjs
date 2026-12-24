@@ -17,6 +17,20 @@ export function openStore(db) {
   const result=await db.prepare("UPDATE tasks SET revision=revision+1,body=? WHERE id=? AND revision=?").bind(JSON.stringify(body),id,revision).run();
   return result.meta.changes===1;
  }
+ // Candidate-only API. An ambiguous batch response must not be retried blindly.
+ async function compareAndSetWithReceipt(id,revision,patch,executionId){
+  if(typeof id!=="string"||!id||!Number.isSafeInteger(revision)||revision<0||revision>=Number.MAX_SAFE_INTEGER||typeof executionId!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(executionId)||typeof db.batch!=="function")return "HOLD";
+  try{
+   const task=await load(id);
+   if(!task||task.revision!==revision)return "HOLD";
+   const {revision:ignored,...body}={...task,...patch};
+   // D1 batch is transactional; insert only for the eligible task, then update only if this receipt was inserted.
+   const receipt=db.prepare("INSERT INTO execution_receipts(execution_id,task_id,revision_before,revision_after) SELECT ?,id,revision,revision+1 FROM tasks WHERE id=? AND revision=? AND EXISTS(SELECT 1 FROM runtime_control WHERE id=1 AND stopped=0)").bind(executionId,id,revision);
+   const update=db.prepare("UPDATE tasks SET revision=revision+1,body=? WHERE id=? AND revision=? AND changes()=1 AND EXISTS(SELECT 1 FROM execution_receipts WHERE execution_id=? AND task_id=? AND revision_before=?) AND EXISTS(SELECT 1 FROM runtime_control WHERE id=1 AND stopped=0)").bind(JSON.stringify(body),id,revision,executionId,id,revision);
+   const results=await db.batch([receipt,update]);
+   return results?.length===2&&results.every(r=>r.success===true&&r.meta?.changes===1)?"COMMITTED":"HOLD";
+  }catch{return "HOLD";}
+ }
  async function createTrade(id,q){
   if(typeof id!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(id)||!q||!Number.isInteger(q.year)||q.year<2001||q.year>new Date().getUTCFullYear()||!Number.isInteger(q.reporter)||q.reporter<1||q.reporter>999||!Number.isInteger(q.partner)||q.partner<0||q.partner>999||typeof q.hs!=="string"||!/^\d{4}(\d{2})?$/.test(q.hs)||!["M","X"].includes(q.flow))throw Error("invalid trade task");
   const {year,reporter,partner,hs,flow}=q;
@@ -29,5 +43,5 @@ export function openStore(db) {
   const result=await db.prepare("INSERT OR IGNORE INTO tasks(id,revision,body) VALUES (?,0,?)").bind(id,JSON.stringify({state:"discovery_ready",keyword:keyword.trim(),...(country?{country}:{})})).run();
   return result.meta.changes===1;
  }
- return {load,create,createTrade,createDiscovery,compareAndSet};
+ return {load,create,createTrade,createDiscovery,compareAndSet,compareAndSetWithReceipt};
 }

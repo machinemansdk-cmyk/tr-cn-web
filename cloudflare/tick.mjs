@@ -64,7 +64,19 @@ export async function tick(env,{transport=globalThis.fetch,signal=AbortSignal.ti
  }
  const row=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='ready' ORDER BY id LIMIT 1").first();
  if(await gate.stopped()||signal.aborted)return {state:"STOP"};
- if(!row)return {state:"idle"};
+ if(!row){
+  // Read-only reconciliation when no ready research task remains.
+  if(env.RC12_RESULT_RECEIPTS_ENABLED==="true"){
+   const pending=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='inflight' AND json_type(body,'$.resultExecutionId')='text' AND json_type(body,'$.resultRevisionBefore')='integer' ORDER BY id LIMIT 1").first();
+   if(await gate.stopped()||signal.aborted)return {state:"STOP"};
+   if(pending){
+    const store=openStore(env.DB);
+    store.receiptResultEnabled=true;
+    return runner.advance({id:pending.id,store,providers:[],scheduler:globalThis.TRCNScheduler,evidence:globalThis.TRCNEvidence,requestAI:async()=>{throw Error("Recovery cannot dispatch AI");},signal});
+   }
+  }
+  return {state:"idle"};
+ }
  let providers;
  try{providers=JSON.parse(env.PROVIDER_CONFIG||"[]");}catch{return {state:"HOLD"};}
  if(!Array.isArray(providers)||!providers.length)return {state:"HOLD"};

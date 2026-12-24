@@ -690,5 +690,23 @@ jobs:
           curl -sS --max-time 30 -X POST http://127.0.0.1:8817/test/research-receipt-continuation >/tmp/rc12-research-continuation.json
           cat /tmp/rc12-research-continuation.json
           node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-research-continuation.json");a.deepEqual(r,{state:"PASS",tickState:"ready_for_synthesis",calls:2,lost:1,revision:5,records:2,receiptCount:2});console.log("RC12_RESEARCH_CONTINUATION_PASS",JSON.stringify(r))'
-
-
+      - name: Verify D1 STOP after committed response loss
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-research-stop-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          period=$(date -u +%F)
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --command "INSERT INTO tasks VALUES('rc12-research-receipt-fixture',0,'{\"state\":\"ready\",\"prompt\":\"Synthetic research receipt fixture\",\"records\":[]}'); UPDATE runtime_control SET stopped=0 WHERE id=1; INSERT INTO quota(provider,period,remaining) VALUES('qwen','$period',1),('gemini','$period',1)"
+          "$w" dev --local --persist-to "$persist" --config "$cfg" --ip 127.0.0.1 --port 8818 >/tmp/rc12-research-stop.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc12-research-stop.log' EXIT
+          for i in $(seq 1 60); do
+            if test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8818/test/control)" = 200; then break; fi
+            sleep 1
+          done
+          curl -sS --max-time 30 -X POST http://127.0.0.1:8818/test/research-receipt-stop >/tmp/rc12-research-stop.json
+          cat /tmp/rc12-research-stop.json
+          node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-research-stop.json");a.deepEqual(r,{state:"PASS",tickState:"STOP",calls:1,lost:1,revision:2,records:1,receiptCount:1});console.log("RC12_RESEARCH_STOP_PASS",JSON.stringify(r))'

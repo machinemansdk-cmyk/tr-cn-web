@@ -342,5 +342,16 @@
     "ignoredUpdateReceipts": 0,
     "scope": "SQLite transaction adapter and isolated Wrangler local D1; no production cloud or crash recovery acceptance",
     "productionDeploymentPerformed": false
+  },
+  "receiptRestartVerified": {
+    "integrationRun": 51549116952,
+    "integrationJob": 159316502591,
+    "marker": "RC12_RECEIPT_RESTART_PASS",
+    "state": "RECEIPT_MATCH",
+    "revision": 1,
+    "stopped": 1,
+    "unchanged": true,
+    "scope": "Isolated local D1; persisted receipt lookup after Worker restart with STOP",
+    "productionDeploymentPerformed": false
   }
 }

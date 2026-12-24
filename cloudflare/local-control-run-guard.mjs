@@ -39,3 +39,11 @@ export function verifyOwnedRunGuard(anchorPath){
   return stat.isFile()&&String(stat.dev)===expected.dev&&String(stat.ino)===expected.ino?'MATCH':'HOLD';
  }catch{return 'HOLD';}
 }
+
+// Preliminary read-only checks, not permission to unlink or proof of execution outcome.
+export function checkRunGuardRelease(anchorPath,identity){
+ try{
+  if(verifyOwnedRunGuard(anchorPath)!=='MATCH'||readPersistentHold(anchorPath)!=='CLEAR'||verifyIdentityAnchor(anchorPath,identity)!=='MATCH')return 'HOLD';
+  return 'CHECKS_MATCH';
+ }catch{return 'HOLD';}
+}

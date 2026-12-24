@@ -85,9 +85,10 @@ export async function tick(env,{transport=globalThis.fetch,signal=AbortSignal.ti
  if(env.RC12_RESULT_RECEIPTS_ENABLED==="true"){
   if(typeof store.compareAndSetWithReceipt!=="function"||typeof store.readExecutionReceipt!=="function")return {state:"HOLD"};
   store.receiptResultEnabled=true;
+  store.receiptContinuationEnabled=env.RC12_RECEIPT_CONTINUATION_ENABLED==="true";
  }
  const requestAI=guardedRequest(env.DB,now.toISOString().slice(0,10),transport);
- const result=await loop.run({id:row.id,store,signal,advance:()=>runner.advance({id:row.id,store,providers,scheduler:globalThis.TRCNScheduler,evidence:globalThis.TRCNEvidence,requestAI,signal})});
+ const result=await loop.run({id:row.id,store,signal,recheckControl:async()=>!signal.aborted&&!(await gate.stopped()),advance:()=>runner.advance({id:row.id,store,providers,scheduler:globalThis.TRCNScheduler,evidence:globalThis.TRCNEvidence,requestAI,signal})});
  if(result.state==="ready_for_synthesis"){
   const t=await store.load(row.id);
   if(t?.state==="ready")await store.compareAndSet(row.id,t.revision,{state:"ready_for_synthesis"});

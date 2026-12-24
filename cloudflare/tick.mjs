@@ -69,6 +69,11 @@ export async function tick(env,{transport=globalThis.fetch,signal=AbortSignal.ti
  try{providers=JSON.parse(env.PROVIDER_CONFIG||"[]");}catch{return {state:"HOLD"};}
  if(!Array.isArray(providers)||!providers.length)return {state:"HOLD"};
  const store=openStore(env.DB);
+ // Explicit candidate opt-in; never enable receipt writes by default.
+ if(env.RC12_RESULT_RECEIPTS_ENABLED==="true"){
+  if(typeof store.compareAndSetWithReceipt!=="function"||typeof store.readExecutionReceipt!=="function")return {state:"HOLD"};
+  store.receiptResultEnabled=true;
+ }
  const requestAI=guardedRequest(env.DB,now.toISOString().slice(0,10),transport);
  const result=await loop.run({id:row.id,store,signal,advance:()=>runner.advance({id:row.id,store,providers,scheduler:globalThis.TRCNScheduler,evidence:globalThis.TRCNEvidence,requestAI,signal})});
  if(result.state==="ready_for_synthesis"){

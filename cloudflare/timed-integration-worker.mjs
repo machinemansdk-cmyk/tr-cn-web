@@ -1,3 +1,4 @@
+import {tick} from './tick.mjs';
 import {openStore} from './d1-store.mjs';
 import {control} from './control.mjs';
 import {runLocalResearch,runLocalResearchCycles,runRecoverableLocalResearch} from './timed-local-entry.mjs';
@@ -9,6 +10,23 @@ export default {
     if(url.pathname==='/test/control' && request.method==='GET' && env.RC12_LOCAL_ONLY==='true'){
       const stopped=env.RESEARCH_ENABLED!=='true'||!env.DB||await control(env.DB).stopped();
       return Response.json({state:stopped?'STOP':'RUN',...(typeof env.RC12_INSTANCE_ID==='string'&&env.RC12_INSTANCE_ID?{instanceId:env.RC12_INSTANCE_ID}:{})},{headers:{'Cache-Control':'no-store'}});
+    }
+    if(url.pathname==='/test/research-receipt'&&request.method==='POST'&&env.RC12_LOCAL_ONLY==='true'){
+      try{
+        if(env.RESEARCH_ENABLED!=='true'||!env.DB||await control(env.DB).stopped())return Response.json({state:'HOLD'},{status:409});
+        const id='rc12-research-receipt-fixture',store=openStore(env.DB);
+        const initial=await store.load(id);
+        const ready=await env.DB.prepare("SELECT id FROM tasks WHERE json_extract(body,'$.state')='ready' ORDER BY id LIMIT 2").all();
+        if(initial?.revision!==0||initial.prompt!=='Synthetic research receipt fixture'||ready.results?.length!==1||ready.results[0].id!==id)return Response.json({state:'HOLD'},{status:409});
+        const providers=['qwen','gemini'].map((id,i)=>({id,region:i?'international':'china',authorized:true,available:true,cost:0,remaining:1,model:'mock',key:'mock',policy:{authorized:true,zeroCostConfirmed:true,hardSpendCapConfirmed:true,remaining:1}}));
+        let calls=0;
+        const result=await tick({DB:env.DB,RESEARCH_ENABLED:'true',RC12_RESULT_RECEIPTS_ENABLED:'true',PROVIDER_CONFIG:JSON.stringify(providers)},{transport:async()=>{calls++;return Response.json({choices:[{message:{content:'synthetic evidence'}}]});}});
+        const task=await store.load(id);
+        const rows=await env.DB.prepare('SELECT execution_id,revision_before,revision_after FROM execution_receipts WHERE task_id=? ORDER BY revision_before').bind(id).all();
+        const receipts=rows.results||[];
+        const passed=result.state==='ready_for_synthesis'&&calls===2&&task?.revision===5&&task.records?.length===2&&receipts.length===2&&receipts.every((r,i)=>r.revision_before===i*2+1&&r.revision_after===i*2+2)&&receipts[0].execution_id!==receipts[1].execution_id;
+        return Response.json({state:passed?'PASS':'HOLD',tickState:result.state,calls,revision:task?.revision,records:task?.records?.length,receiptCount:receipts.length},{status:passed?200:409});
+      }catch{return Response.json({state:'HOLD'},{status:409});}
     }
     if(url.pathname==='/test/receipt-lookup'&&request.method==='GET'&&env.RC12_LOCAL_ONLY==='true'){
       try{

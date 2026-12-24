@@ -8,7 +8,7 @@ permissions:
 jobs:
   integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -603,3 +603,27 @@ jobs:
           kill "$pid"; wait "$pid" || true
           "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state,(SELECT count(*) FROM execution_receipts) AS receipts FROM tasks WHERE id='rc12-receipt-fixture'" >/tmp/rc12-receipt-ignore-db.json
           node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-receipt-ignore-db.json")[0].results;a.deepEqual(r,[{revision:0,state:"ready",receipts:0}]);console.log("RC12_RECEIPT_IGNORE_PASS",JSON.stringify(r))'
+
+      - name: Verify persisted receipt lookup after Worker restart with STOP
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-receipt-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --command "UPDATE runtime_control SET stopped=1 WHERE id=1"
+          sql="SELECT t.revision,t.body,r.execution_id,r.revision_before,r.revision_after,(SELECT stopped FROM runtime_control WHERE id=1) AS stopped FROM tasks t JOIN execution_receipts r ON t.id=r.task_id WHERE t.id='rc12-receipt-fixture'"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "$sql" >/tmp/rc12-receipt-restart-before.json
+          "$w" dev --local --persist-to "$persist" --config "$cfg" --ip 127.0.0.1 --port 8814 >/tmp/rc12-receipt-restart.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc12-receipt-restart.log' EXIT
+          for i in $(seq 1 60); do
+            if test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8814/test/control)" = 200; then break; fi
+            sleep 1
+          done
+          curl -fsS --max-time 30 http://127.0.0.1:8814/test/control >/tmp/rc12-receipt-restart-control.json
+          curl -fsS --max-time 30 http://127.0.0.1:8814/test/receipt-lookup >/tmp/rc12-receipt-restart-result.json
+          node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-receipt-restart-result.json");a.equal(require("/tmp/rc12-receipt-restart-control.json").state,"STOP");a.deepEqual(r,{state:"RECEIPT_MATCH",executionId:"rc12-receipt-execution",taskId:"rc12-receipt-fixture",revisionBefore:0,revisionAfter:1,currentRevision:1})'
+          kill "$pid"; wait "$pid" || true
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "$sql" >/tmp/rc12-receipt-restart-after.json
+          node -e 'const a=require("node:assert/strict"),b=require("/tmp/rc12-receipt-restart-before.json")[0].results,c=require("/tmp/rc12-receipt-restart-after.json")[0].results;a.equal(b.length,1);a.equal(b[0].stopped,1);a.deepEqual(b,c);console.log("RC12_RECEIPT_RESTART_PASS",JSON.stringify({state:"RECEIPT_MATCH",revision:1,stopped:1,unchanged:true}))'

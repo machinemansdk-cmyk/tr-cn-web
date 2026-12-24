@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,symlinkSync,writeFileSync,renameSync} from 'node:fs';
+import {mkdtempSync,rmSync,symlinkSync,writeFileSync,renameSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -27,3 +27,8 @@ function versions(tasks,identity={path:'/fixture.sqlite',dev:'1',ino:'2'}){retur
 test('version comparison counts advanced and added tasks',()=>{const before=versions([{id:'a',revision:1},{id:'b',revision:0}]);const after=versions([{id:'a',revision:2},{id:'b',revision:0},{id:'c',revision:0}]);assert.deepEqual(compareLocalTaskVersions(before,after),{state:'VERSIONS_MATCH',advanced:1,added:1});assert.deepEqual(compareLocalTaskVersions(before,before),{state:'VERSIONS_MATCH',advanced:0,added:0});});
 test('version comparison rejects missing tasks and revision regressions',()=>{const before=versions([{id:'a',revision:2}]);for(const after of [versions([]),versions([{id:'a',revision:1}])])assert.deepEqual(compareLocalTaskVersions(before,after),{state:'HOLD',advanced:0,added:0});});
 test('version comparison rejects replaced identity and malformed snapshots',()=>{const before=versions([{id:'a',revision:0}]);for(const after of [versions(before.tasks,{...before.identity,ino:'3'}),versions([{id:'a',revision:0},{id:'a',revision:1}]),versions([{id:'a',revision:-1}]),{state:'HOLD'},null])assert.equal(compareLocalTaskVersions(before,after).state,'HOLD');});
+
+const receiptSchema=readFileSync(new URL('./schema.sql',import.meta.url),'utf8');
+test('receipt schema preserves existing tasks STOP and quota on repeated initialization',()=>{const db=new DatabaseSync(':memory:');try{db.exec(receiptSchema.split('-- Additive receipt schema')[0]);db.exec("INSERT INTO tasks VALUES('a',2,'{}'); INSERT INTO quota VALUES('fixture','period',7)");db.exec(receiptSchema);db.exec(receiptSchema);assert.equal(db.prepare("SELECT revision FROM tasks WHERE id='a'").get().revision,2);assert.equal(db.prepare('SELECT stopped FROM runtime_control WHERE id=1').get().stopped,1);assert.equal(db.prepare('SELECT remaining FROM quota').get().remaining,7);assert.equal(db.prepare('SELECT count(*) AS n FROM execution_receipts').get().n,0);}finally{db.close();}});
+test('receipt schema rejects duplicate execution and task revision',()=>{const db=new DatabaseSync(':memory:');try{db.exec(receiptSchema);const insert=db.prepare('INSERT INTO execution_receipts VALUES(?,?,?,?)');insert.run('e1','a',0,1);assert.throws(()=>insert.run('e1','b',0,1));assert.throws(()=>insert.run('e2','a',0,1));insert.run('e2','a',1,2);assert.equal(db.prepare('SELECT count(*) AS n FROM execution_receipts').get().n,2);}finally{db.close();}});
+test('receipt schema rejects invalid revisions and empty identifiers',()=>{const db=new DatabaseSync(':memory:');try{db.exec(receiptSchema);const insert=db.prepare('INSERT INTO execution_receipts VALUES(?,?,?,?)');for(const args of [['e','a',-1,0],['e','a',1,3],['e','a',0.5,1.5],['','a',0,1],['e','',0,1],['e','a',9007199254740991,9007199254740992]])assert.throws(()=>insert.run(...args));assert.equal(db.prepare('SELECT count(*) AS n FROM execution_receipts').get().n,0);}finally{db.close();}});

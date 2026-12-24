@@ -27,8 +27,10 @@ export function openStore(db) {
    // D1 batch is transactional; insert only for the eligible task, then update only if this receipt was inserted.
    const receipt=db.prepare("INSERT INTO execution_receipts(execution_id,task_id,revision_before,revision_after) SELECT ?,id,revision,revision+1 FROM tasks WHERE id=? AND revision=? AND EXISTS(SELECT 1 FROM runtime_control WHERE id=1 AND stopped=0)").bind(executionId,id,revision);
    const update=db.prepare("UPDATE tasks SET revision=revision+1,body=? WHERE id=? AND revision=? AND changes()=1 AND EXISTS(SELECT 1 FROM execution_receipts WHERE execution_id=? AND task_id=? AND revision_before=?) AND EXISTS(SELECT 1 FROM runtime_control WHERE id=1 AND stopped=0)").bind(JSON.stringify(body),id,revision,executionId,id,revision);
-   const results=await db.batch([receipt,update]);
-   return results?.length===2&&results.every(r=>r.success===true&&r.meta?.changes===1)?"COMMITTED":"HOLD";
+   // Abort inside the transaction if the update was ignored or the persisted pair is inconsistent.
+   const assertion=db.prepare("INSERT INTO execution_receipts(execution_id,task_id,revision_before,revision_after) SELECT NULL,'invalid',0,1 WHERE changes()<>1 OR NOT EXISTS(SELECT 1 FROM tasks WHERE id=? AND revision=? AND body=?) OR NOT EXISTS(SELECT 1 FROM execution_receipts WHERE execution_id=? AND task_id=? AND revision_before=? AND revision_after=?)").bind(id,revision+1,JSON.stringify(body),executionId,id,revision,revision+1);
+   const results=await db.batch([receipt,update,assertion]);
+   return results?.length===3&&results.every((r,i)=>r.success===true&&r.meta?.changes===(i===2?0:1))?"COMMITTED":"HOLD";
   }catch{return "HOLD";}
  }
  async function createTrade(id,q){

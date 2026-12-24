@@ -1,3 +1,4 @@
+import {openStore} from './d1-store.mjs';
 import {control} from './control.mjs';
 import {runLocalResearch,runLocalResearchCycles,runRecoverableLocalResearch} from './timed-local-entry.mjs';
 
@@ -8,6 +9,23 @@ export default {
     if(url.pathname==='/test/control' && request.method==='GET' && env.RC12_LOCAL_ONLY==='true'){
       const stopped=env.RESEARCH_ENABLED!=='true'||!env.DB||await control(env.DB).stopped();
       return Response.json({state:stopped?'STOP':'RUN',...(typeof env.RC12_INSTANCE_ID==='string'&&env.RC12_INSTANCE_ID?{instanceId:env.RC12_INSTANCE_ID}:{})},{headers:{'Cache-Control':'no-store'}});
+    }
+    if(url.pathname==='/test/receipt-transaction'&&request.method==='POST'&&env.RC12_LOCAL_ONLY==='true'){
+      if(env.RESEARCH_ENABLED!=='true'||!env.DB||await control(env.DB).stopped())return Response.json({state:'HOLD'},{status:409});
+      try{
+        const id='rc12-receipt-fixture',executionId='rc12-receipt-execution';
+        const store=openStore(env.DB);
+        const initial=await store.load(id);
+        if(initial?.revision!==0||initial.prompt!=='Synthetic receipt acceptance fixture')return Response.json({state:'HOLD'},{status:409});
+        const committed=await store.compareAndSetWithReceipt(id,0,{state:'fixture_complete'},executionId);
+        const duplicate=await store.compareAndSetWithReceipt(id,1,{state:'unexpected'},executionId);
+        const stale=await store.compareAndSetWithReceipt(id,0,{state:'unexpected'},executionId+'-stale');
+        const task=await store.load(id);
+        const receipts=await env.DB.prepare('SELECT execution_id,revision_before,revision_after FROM execution_receipts WHERE task_id=?').bind(id).all();
+        const row=receipts.results?.[0];
+        const passed=committed==='COMMITTED'&&duplicate==='HOLD'&&stale==='HOLD'&&task?.revision===1&&task.state==='fixture_complete'&&receipts.results?.length===1&&row.execution_id===executionId&&row.revision_before===0&&row.revision_after===1;
+        return Response.json({state:passed?'PASS':'HOLD',committed,duplicate,stale,revision:task?.revision,receiptCount:receipts.results?.length},{status:passed?200:409});
+      }catch{return Response.json({state:'HOLD'},{status:409});}
     }
     if(!['/test/timed','/test/cycles','/test/cycles-stop','/test/cycle-once','/test/recovery','/test/recovery-stop'].includes(url.pathname) || request.method!=='POST' || env.RC12_LOCAL_ONLY!=='true') return new Response('Not found',{status:404});
     if(url.pathname==='/test/recovery'||url.pathname==='/test/recovery-stop'){

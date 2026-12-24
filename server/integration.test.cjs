@@ -117,3 +117,27 @@ test("receipt reconciliation rejects mismatched reloaded revision",async()=>{
   assert.equal(base.load("receipt").revision,2);assert.equal(base.load("receipt").records.length,1);
  }finally{base.close();}
 });
+
+
+test("receipt reconciliation rejects mismatched reloaded execution identity",async()=>{
+ const base=openStore(":memory:");
+ try{
+  base.create("receipt","synthetic");
+  let calls=0,writes=0,reads=0,saved;
+  const store={...base,receiptResultEnabled:true,
+   load(id){const task=base.load(id);return saved?{...task,resultExecutionId:"different-execution"}:task;},
+   async compareAndSetWithReceipt(id,revision,patch,executionId){
+    writes++;assert.equal(base.compareAndSet(id,revision,patch),true);
+    saved={state:"RECEIPT_MATCH",executionId,taskId:id,revisionBefore:revision,revisionAfter:revision+1,currentRevision:revision+1};
+    throw Error("simulated lost commit response");
+   },
+   async readExecutionReceipt(id,revision,executionId){
+    reads++;assert.equal(id,saved.taskId);assert.equal(revision,saved.revisionBefore);assert.equal(executionId,saved.executionId);return saved;
+   }};
+  const providers=[{id:"qwen",region:"china",authorized:true,available:true,cost:0,remaining:1,model:"mock",key:"mock",policy:{remaining:1}}];
+  const result=await advance({id:"receipt",store,providers,scheduler:globalThis.TRCNScheduler,evidence:globalThis.TRCNEvidence,requestAI:async()=>{calls++;return {state:"received",answer:"synthetic"};},signal:new AbortController().signal});
+  assert.equal(result.state,"HOLD");assert.equal(result.reason,"result reload mismatch");
+  assert.equal(calls,1);assert.equal(writes,1);assert.equal(reads,1);
+  assert.equal(base.load("receipt").revision,2);assert.equal(base.load("receipt").records.length,1);
+ }finally{base.close();}
+});

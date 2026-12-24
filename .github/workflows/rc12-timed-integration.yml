@@ -2,13 +2,13 @@ name: RC12 real local D1 timed integration
 on:
   push:
     branches: [web-rc12-cloud-scheduled-acceptance]
-    paths: ['.github/workflows/rc12-timed-integration.yml','cloudflare/timed-integration-worker.mjs','cloudflare/wrangler.timed-integration.toml','cloudflare/timed-local-entry.mjs','cloudflare/timed-runner.mjs','cloudflare/timed-cycle.mjs','cloudflare/recovery-supervisor.mjs','cloudflare/control.mjs','cloudflare/local-worker-manager.mjs','cloudflare/local-worker-manager.test.mjs','cloudflare/local-managed-entry.mjs','cloudflare/continuous-batches.mjs','cloudflare/local-process-supervisor.mjs','cloudflare/local-recovery-parent.mjs','cloudflare/local-recovery-child.mjs']
+    paths: ['cloudflare/d1-store.mjs','cloudflare/schema.sql','.github/workflows/rc12-timed-integration.yml','cloudflare/timed-integration-worker.mjs','cloudflare/wrangler.timed-integration.toml','cloudflare/timed-local-entry.mjs','cloudflare/timed-runner.mjs','cloudflare/timed-cycle.mjs','cloudflare/recovery-supervisor.mjs','cloudflare/control.mjs','cloudflare/local-worker-manager.mjs','cloudflare/local-worker-manager.test.mjs','cloudflare/local-managed-entry.mjs','cloudflare/continuous-batches.mjs','cloudflare/local-process-supervisor.mjs','cloudflare/local-recovery-parent.mjs','cloudflare/local-recovery-child.mjs']
 permissions:
   contents: read
 jobs:
   integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -537,3 +537,25 @@ jobs:
           JS
           "$w" d1 execute DB --local --persist-to "$persist" --config wrangler.timed-integration.toml --json --command "SELECT revision,json_extract(body,'$.state') AS state FROM tasks WHERE id='rc11-scheduled-fixture'" >/tmp/rc12-replacement.json
           node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-replacement.json")[0].results[0];a.equal(r.revision,1);a.equal(r.state,"awaiting_source_verification");console.log("RC12_REPLACEMENT_D1_PASS",JSON.stringify(r))'
+
+      - name: Verify execution receipts in fresh local D1
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-receipt-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --command "INSERT INTO tasks VALUES('rc12-receipt-fixture',0,'{\"state\":\"ready\",\"prompt\":\"Synthetic receipt acceptance fixture\"}'); UPDATE runtime_control SET stopped=0 WHERE id=1"
+          "$w" dev --local --persist-to "$persist" --config "$cfg" --ip 127.0.0.1 --port 8811 >/tmp/rc12-receipt.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc12-receipt.log' EXIT
+          for i in $(seq 1 60); do
+            if test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8811/test/control)" = 200; then break; fi
+            sleep 1
+          done
+          curl -fsS --max-time 30 -X POST http://127.0.0.1:8811/test/receipt-transaction >/tmp/rc12-receipt-result.json
+          node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-receipt-result.json");a.equal(r.state,"PASS");a.equal(r.committed,"COMMITTED");a.equal(r.duplicate,"HOLD");a.equal(r.stale,"HOLD");a.equal(r.revision,1);a.equal(r.receiptCount,1);console.log("RC12_RECEIPT_ENTRY_PASS",JSON.stringify(r))'
+          kill "$pid"; wait "$pid" || true
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT t.revision,r.execution_id,r.revision_before,r.revision_after FROM tasks t JOIN execution_receipts r ON t.id=r.task_id WHERE t.id='rc12-receipt-fixture'" >/tmp/rc12-receipt-db.json
+          node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-receipt-db.json")[0].results;a.deepEqual(r,[{revision:1,execution_id:"rc12-receipt-execution",revision_before:0,revision_after:1}]);console.log("RC12_RECEIPT_D1_PASS",JSON.stringify(r))'

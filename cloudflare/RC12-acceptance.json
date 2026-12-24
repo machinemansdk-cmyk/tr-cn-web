@@ -446,5 +446,30 @@
     ],
     "scope": "SQLite synthetic receipt adapter; HOLD preserved; automatic continuation not enabled",
     "productionDeploymentPerformed": false
+  },
+  "receiptContinuationD1Verified": {
+    "state": "PASS",
+    "sourceCommit": "3123444f03e5d92dec762ae2ad11df9a8f4bf842",
+    "runId": 51601437377,
+    "jobId": 159490920912,
+    "evidence": {
+      "state": "PASS",
+      "tickState": "ready_for_synthesis",
+      "calls": 2,
+      "lost": 1,
+      "revision": 5,
+      "records": 2,
+      "receiptCount": 2
+    },
+    "regression": {
+      "runId": 51601437317,
+      "jobId": 159490921478,
+      "tests": 194,
+      "passed": 194,
+      "failed": 0,
+      "skipped": 0
+    },
+    "scope": "local D1 synthetic transport; no real AI calls",
+    "productionDeploymentPerformed": false
   }
 }

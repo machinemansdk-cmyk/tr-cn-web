@@ -11,6 +11,19 @@ export default {
       const stopped=env.RESEARCH_ENABLED!=='true'||!env.DB||await control(env.DB).stopped();
       return Response.json({state:stopped?'STOP':'RUN',...(typeof env.RC12_INSTANCE_ID==='string'&&env.RC12_INSTANCE_ID?{instanceId:env.RC12_INSTANCE_ID}:{})},{headers:{'Cache-Control':'no-store'}});
     }
+    if(url.pathname==='/test/inflight-recovery'&&request.method==='POST'&&env.RC12_LOCAL_ONLY==='true'){
+      try{
+        const id='rc12-inflight-recovery-fixture',store=openStore(env.DB);
+        const before=await store.load(id);
+        if(!before||before.state!=='inflight'||before.resultExecutionId!=='rc12-inflight-execution'||before.resultRevisionBefore!==before.revision)return Response.json({state:'HOLD'},{status:409});
+        let calls=0;
+        const result=await tick({DB:env.DB,RESEARCH_ENABLED:'true',RC12_RESULT_RECEIPTS_ENABLED:'true'},{transport:async()=>{calls++;throw Error('Unexpected dispatch');}});
+        const after=await store.load(id);
+        const unchanged=JSON.stringify(before)===JSON.stringify(after);
+        const passed=result.state==='HOLD'&&result.reason==='persisted request outcome uncertain'&&calls===0&&unchanged;
+        return Response.json({state:passed?'PASS':'HOLD',tickState:result.state,calls,unchanged},{status:passed?200:409});
+      }catch{return Response.json({state:'HOLD'},{status:409});}
+    }
     if(url.pathname==='/test/research-receipt'&&request.method==='POST'&&env.RC12_LOCAL_ONLY==='true'){
       try{
         if(env.RESEARCH_ENABLED!=='true'||!env.DB||await control(env.DB).stopped())return Response.json({state:'HOLD'},{status:409});

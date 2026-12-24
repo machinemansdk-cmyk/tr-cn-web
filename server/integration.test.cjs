@@ -228,3 +228,18 @@ test("reconciled result resumes after control check", async () => {
  assert.equal(calls,2);
  assert.deepEqual(task.records,["saved"]);
 });
+
+test("reconciled continuation stops when durable control denies resume", async () => {
+ const loop=require("./research-loop.cjs");
+ let task={revision:1,records:[]}, calls=0, checks=0;
+ const result=await loop.run({
+ id:"rc12-stop",signal:new AbortController().signal,
+ store:{load:async()=>task},
+ recheckControl:async()=>{checks++;return false;},
+ advance:async()=>{calls++;assert.equal(calls,1);task={revision:2,records:["saved"]};return {state:"RECONCILED"};}
+ });
+ assert.equal(result.state,"STOP");
+ assert.equal(checks,1);
+ assert.equal(calls,1);
+ assert.deepEqual(task.records,["saved"]);
+});

@@ -353,5 +353,24 @@
     "unchanged": true,
     "scope": "Isolated local D1; persisted receipt lookup after Worker restart with STOP",
     "productionDeploymentPerformed": false
+  },
+  "receiptResultReconciliationVerified": {
+    "sourceCommit": "79614915350aa3a48f2c72ab6a730a26566ee8ad",
+    "implementationCommit": "8f72cad25ccdc50fefc35ff31b0ea876f314f24a",
+    "candidateRun": 51574121929,
+    "candidateJob": 159399780472,
+    "tests": 186,
+    "passed": 186,
+    "failed": 0,
+    "skipped": 0,
+    "testName": "receipt reconciliation after committed result response loss never replays AI",
+    "aiCalls": 1,
+    "resultWrites": 1,
+    "receiptReads": 1,
+    "revision": 2,
+    "records": 1,
+    "state": "HOLD",
+    "scope": "SQLite-backed test with simulated receipt adapter and lost commit response; opt-in path, not real D1 scheduler integration or cross-process recovery",
+    "productionDeploymentPerformed": false
   }
 }

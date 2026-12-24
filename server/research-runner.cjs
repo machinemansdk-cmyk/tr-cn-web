@@ -19,7 +19,13 @@ async function advance({id,store,providers,scheduler,evidence,requestAI,signal})
  if(plan.state!=="ready")return plan;
  const p=providers.find(x=>x.id===plan.provider&&x.region===plan.region);
  if(!p||!p.policy||p.policy.remaining<=0)return {state:"HOLD",reason:"quota missing"};
- if(!await store.compareAndSet(id,task.revision,{state:"inflight",provider:p.id}))return {state:"HOLD",reason:"concurrent task"};
+ const receiptEnabled=store.receiptResultEnabled===true;
+ let executionId;
+ if(receiptEnabled){
+  if(typeof store.compareAndSetWithReceipt!=="function"||typeof store.readExecutionReceipt!=="function")return {state:"HOLD",reason:"receipt interface missing"};
+  try{executionId=globalThis.crypto.randomUUID();}catch{return {state:"HOLD",reason:"execution identity unavailable"};}
+ }
+ if(!await store.compareAndSet(id,task.revision,{state:"inflight",provider:p.id,...(receiptEnabled?{resultExecutionId:executionId,resultRevisionBefore:task.revision+1}:{})}))return {state:"HOLD",reason:"concurrent task"};
  // Intent is recorded before sending. Never automatically replay an uncertain request.
  let result;
  try{
@@ -33,7 +39,7 @@ async function advance({id,store,providers,scheduler,evidence,requestAI,signal})
  // Opt-in candidate path only; legacy stores and production behavior remain unchanged.
  if(store.receiptResultEnabled===true){
   if(typeof store.compareAndSetWithReceipt!=="function"||typeof store.readExecutionReceipt!=="function")return {state:"HOLD",reason:"receipt interface missing"};
-  const executionId=require("node:crypto").randomUUID();
+  // Identity was durably recorded before the AI request.
   const revision=task.revision+1;
   let committed;
   try{committed=await store.compareAndSetWithReceipt(id,revision,{state:"ready",records},executionId);}catch{committed="HOLD";}

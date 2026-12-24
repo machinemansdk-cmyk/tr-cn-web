@@ -319,5 +319,28 @@
     "originalRecoveryAlsoPassed": true,
     "scope": "Isolated local D1, simulated wait, copied replacement then restored original; latch within one process only",
     "productionDeploymentPerformed": false
+  },
+  "receiptAtomicityVerified": {
+    "sourceCommit": "177d3da5cc6c93689a62d450e3810b7304bd6af5",
+    "fixCommit": "da9bbc6a86aaa215f9d7605f32d66fc4fa6c130c",
+    "candidateRun": 51543479686,
+    "candidateJob": 159297828709,
+    "integrationRun": 51545989860,
+    "integrationJob": 159306160761,
+    "tests": 182,
+    "passed": 182,
+    "failed": 0,
+    "skipped": 0,
+    "artifactHashesVerified": 4,
+    "committedRevision": 1,
+    "committedReceipts": 1,
+    "duplicate": "HOLD",
+    "stale": "HOLD",
+    "rollbackRevision": 0,
+    "rollbackReceipts": 0,
+    "ignoredUpdateRevision": 0,
+    "ignoredUpdateReceipts": 0,
+    "scope": "SQLite transaction adapter and isolated Wrangler local D1; no production cloud or crash recovery acceptance",
+    "productionDeploymentPerformed": false
   }
 }

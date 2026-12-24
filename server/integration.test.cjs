@@ -212,3 +212,19 @@ test("opt-in receipt reconciliation reports confirmed result without replay",asy
   assert.equal(base.load("receipt").revision,2);assert.equal(base.load("receipt").records.length,1);
  }finally{base.close();}
 });
+
+test("reconciled result resumes after control check", async () => {
+ const loop = require("./research-loop.cjs");
+ let task = {revision:1,records:[]};
+ let calls=0, checks=0;
+ const result=await loop.run({
+ id:"rc12-resume",signal:new AbortController().signal,
+ store:{load:async()=>task},
+ recheckControl:async()=>{checks++;return true;},
+ advance:async()=>{calls++;if(calls===1){task={revision:2,records:["saved"]};return {state:"RECONCILED"};}assert.deepEqual(task.records,["saved"]);assert.equal(checks,1);return {state:"ready_for_synthesis"};}
+ });
+ assert.equal(result.state,"ready_for_synthesis");
+ assert.equal(checks,1);
+ assert.equal(calls,2);
+ assert.deepEqual(task.records,["saved"]);
+});

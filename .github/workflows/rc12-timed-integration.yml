@@ -559,3 +559,25 @@ jobs:
           kill "$pid"; wait "$pid" || true
           "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT t.revision,r.execution_id,r.revision_before,r.revision_after FROM tasks t JOIN execution_receipts r ON t.id=r.task_id WHERE t.id='rc12-receipt-fixture'" >/tmp/rc12-receipt-db.json
           node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-receipt-db.json")[0].results;a.deepEqual(r,[{revision:1,execution_id:"rc12-receipt-execution",revision_before:0,revision_after:1}]);console.log("RC12_RECEIPT_D1_PASS",JSON.stringify(r))'
+
+      - name: Verify D1 receipt rollback on injected task update failure
+        working-directory: cloudflare
+        run: |
+          set -euo pipefail
+          w=../node_modules/.bin/wrangler
+          cfg=wrangler.timed-integration.toml
+          persist="$RUNNER_TEMP/rc12-receipt-rollback-d1"
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --file schema.sql
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --command "INSERT INTO tasks VALUES('rc12-receipt-fixture',0,'{\"state\":\"ready\",\"prompt\":\"Synthetic receipt acceptance fixture\"}'); UPDATE runtime_control SET stopped=0 WHERE id=1; CREATE TRIGGER reject_fixture_update BEFORE UPDATE ON tasks BEGIN SELECT RAISE(ABORT,'Synthetic update failure'); END"
+          "$w" dev --local --persist-to "$persist" --config "$cfg" --ip 127.0.0.1 --port 8812 >/tmp/rc12-receipt-rollback.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; cat /tmp/rc12-receipt-rollback.log' EXIT
+          for i in $(seq 1 60); do
+            if test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8812/test/control)" = 200; then break; fi
+            sleep 1
+          done
+          test "$(curl -sS --max-time 30 -o /tmp/rc12-receipt-rollback.json -w '%{http_code}' -X POST http://127.0.0.1:8812/test/receipt-transaction)" = 409
+          node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-receipt-rollback.json");a.equal(r.state,"HOLD");a.equal(r.committed,"HOLD");a.equal(r.revision,0);a.equal(r.receiptCount,0)'
+          kill "$pid"; wait "$pid" || true
+          "$w" d1 execute DB --local --persist-to "$persist" --config "$cfg" --json --command "SELECT revision,json_extract(body,'$.state') AS state,(SELECT count(*) FROM execution_receipts) AS receipts FROM tasks WHERE id='rc12-receipt-fixture'" >/tmp/rc12-receipt-rollback-db.json
+          node -e 'const a=require("node:assert/strict"),r=require("/tmp/rc12-receipt-rollback-db.json")[0].results;a.deepEqual(r,[{revision:0,state:"ready",receipts:0}]);console.log("RC12_RECEIPT_ROLLBACK_PASS",JSON.stringify(r))'

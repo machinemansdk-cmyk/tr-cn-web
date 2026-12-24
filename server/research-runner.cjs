@@ -63,7 +63,9 @@ async function advance({id,store,providers,scheduler,evidence,requestAI,signal})
    if(signal.aborted)return {state:"STOP"};
    if(!saved||saved.revision!==revision+1||saved.state!=="ready"||saved.resultExecutionId!==executionId||saved.resultRevisionBefore!==revision||JSON.stringify(saved.records)!==JSON.stringify(records))return {state:"HOLD",reason:"result reload mismatch"};
    // A matching receipt proves the write, but does not authorize further execution.
-   return {state:signal.aborted?"STOP":"HOLD",reason:"result committed; control recheck required",receipt};
+   if(signal.aborted)return {state:"STOP"};
+   if(store.receiptContinuationEnabled===true)return {state:"RECONCILED",receipt};
+   return {state:"HOLD",reason:"result committed; control recheck required",receipt};
   }
  }else if(!await store.compareAndSet(id,task.revision+1,{state:"ready",records}))return {state:"HOLD",reason:"result persistence conflict"};
  return {state:signal.aborted?"STOP":"ready",records};

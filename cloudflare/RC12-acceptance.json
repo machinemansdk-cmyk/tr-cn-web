@@ -471,5 +471,30 @@
     },
     "scope": "local D1 synthetic transport; no real AI calls",
     "productionDeploymentPerformed": false
+  },
+  "receiptContinuationStopD1Verified": {
+    "state": "PASS",
+    "sourceCommit": "68dda682932c0d7e86105a90868d0178caccbca5",
+    "runId": 51632060274,
+    "jobId": 159593541208,
+    "evidence": {
+      "state": "PASS",
+      "tickState": "STOP",
+      "calls": 1,
+      "lost": 1,
+      "revision": 2,
+      "records": 1,
+      "receiptCount": 1
+    },
+    "regression": {
+      "runId": 51632060267,
+      "jobId": 159593540721,
+      "tests": 194,
+      "passed": 194,
+      "failed": 0,
+      "skipped": 0
+    },
+    "scope": "local D1 synthetic transport; no real AI calls",
+    "productionDeploymentPerformed": false
   }
 }

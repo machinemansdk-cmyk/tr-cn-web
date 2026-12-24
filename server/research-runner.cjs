@@ -30,7 +30,21 @@ async function advance({id,store,providers,scheduler,evidence,requestAI,signal})
  return {state:"HOLD",reason:result.reason};
  }
  const records=[...task.records,{provider:p.id,region:p.region,answer:result.answer,sources:candidateSources(result.answer)}];
- if(!await store.compareAndSet(id,task.revision+1,{state:"ready",records}))return {state:"HOLD",reason:"result persistence conflict"};
+ // Opt-in candidate path only; legacy stores and production behavior remain unchanged.
+ if(store.receiptResultEnabled===true){
+  if(typeof store.compareAndSetWithReceipt!=="function"||typeof store.readExecutionReceipt!=="function")return {state:"HOLD",reason:"receipt interface missing"};
+  const executionId=require("node:crypto").randomUUID();
+  const revision=task.revision+1;
+  let committed;
+  try{committed=await store.compareAndSetWithReceipt(id,revision,{state:"ready",records},executionId);}catch{committed="HOLD";}
+  if(committed!=="COMMITTED"){
+   let receipt;
+   try{receipt=await store.readExecutionReceipt(id,revision,executionId);}catch{return {state:"HOLD",reason:"receipt lookup failed"};}
+   if(receipt?.state!=="RECEIPT_MATCH"||receipt.executionId!==executionId||receipt.taskId!==id||receipt.revisionBefore!==revision||receipt.revisionAfter!==revision+1||receipt.currentRevision!==revision+1)return {state:"HOLD",reason:"result persistence uncertain"};
+   // A matching receipt proves the write, but does not authorize further execution.
+   return {state:signal.aborted?"STOP":"HOLD",reason:"result committed; control recheck required",receipt};
+  }
+ }else if(!await store.compareAndSet(id,task.revision+1,{state:"ready",records}))return {state:"HOLD",reason:"result persistence conflict"};
  return {state:signal.aborted?"STOP":"ready",records};
 }
 module.exports={advance,researchPrompt};

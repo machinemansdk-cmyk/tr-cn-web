@@ -243,3 +243,18 @@ test("reconciled continuation stops when durable control denies resume", async (
  assert.equal(calls,1);
  assert.deepEqual(task.records,["saved"]);
 });
+
+test("reconciled continuation holds when durable control read fails", async () => {
+ const loop=require("./research-loop.cjs");
+ let task={revision:1,records:[]}, calls=0, checks=0;
+ const result=await loop.run({
+ id:"rc12-control-read-failure",signal:new AbortController().signal,
+ store:{load:async()=>task},
+ recheckControl:async()=>{checks++;throw Error('Synthetic control read failure');},
+ advance:async()=>{calls++;assert.equal(calls,1);task={revision:2,records:["saved"]};return {state:"RECONCILED"};}
+ });
+ assert.equal(result.state,"HOLD");
+ assert.equal(checks,1);
+ assert.equal(calls,1);
+ assert.deepEqual(task.records,["saved"]);
+});

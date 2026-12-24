@@ -407,5 +407,44 @@
     "tickState": "HOLD",
     "calls": 0,
     "unchanged": true
+  },
+  "durableResultReloadVerified": {
+    "state": "PASS",
+    "implementationCommit": "883e8c07fbb83aa6f464b7ee4652fb4729f5f477",
+    "sourceCommit": "5e780d196cfd5076c943d97960dae5d287ef4169",
+    "runId": 51591733608,
+    "jobId": 159458519995,
+    "tests": 191,
+    "passed": 191,
+    "failed": 0,
+    "skipped": 0,
+    "checks": [
+      {
+        "test": 188,
+        "runId": 51589454962,
+        "jobId": 159450923036,
+        "case": "revision mismatch"
+      },
+      {
+        "test": 189,
+        "runId": 51590527700,
+        "jobId": 159454469135,
+        "case": "execution identity mismatch"
+      },
+      {
+        "test": 190,
+        "runId": 51591302648,
+        "jobId": 159457062731,
+        "case": "records mismatch"
+      },
+      {
+        "test": 191,
+        "runId": 51591733608,
+        "jobId": 159458519995,
+        "case": "reload failure"
+      }
+    ],
+    "scope": "SQLite synthetic receipt adapter; HOLD preserved; automatic continuation not enabled",
+    "productionDeploymentPerformed": false
   }
 }

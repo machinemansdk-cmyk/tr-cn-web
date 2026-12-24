@@ -60,3 +60,17 @@ export function readLocalTaskVersions(persist){
  }catch{return hold;}
  finally{if(db)try{db.close();}catch{}}
 }
+
+// Detect revision regressions and missing tasks; not proof of execution ownership or body integrity.
+export function compareLocalTaskVersions(before,after){
+ const hold={state:'HOLD',advanced:0,added:0};
+ try{
+  const valid=s=>s?.state==='SNAPSHOT'&&s.identity&&['path','dev','ino'].every(k=>typeof s.identity[k]==='string'&&s.identity[k])&&Array.isArray(s.tasks)&&s.tasks.length<=10000;
+  if(!valid(before)||!valid(after)||['path','dev','ino'].some(k=>before.identity[k]!==after.identity[k]))return hold;
+  const index=tasks=>{const m=new Map();for(const t of tasks){if(!t||typeof t.id!=='string'||!t.id||m.has(t.id)||!Number.isSafeInteger(t.revision)||t.revision<0)throw new Error('Invalid snapshot');m.set(t.id,t.revision);}return m;};
+  const a=index(before.tasks),b=index(after.tasks);let advanced=0,added=0;
+  for(const [id,revision] of a){if(!b.has(id)||b.get(id)<revision)return hold;if(b.get(id)>revision)advanced++;}
+  for(const id of b.keys())if(!a.has(id))added++;
+  return {state:'VERSIONS_MATCH',advanced,added};
+ }catch{return hold;}
+}

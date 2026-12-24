@@ -47,3 +47,13 @@ export function checkRunGuardRelease(anchorPath,identity){
   return 'CHECKS_MATCH';
  }catch{return 'HOLD';}
 }
+
+// Structural result check only; durable outcome evidence is separately required.
+export function checkRunGuardOutcome(result){
+ try{
+  if(!result||!Number.isSafeInteger(result.completed)||result.completed<0)return 'HOLD';
+  if(result.state==='COMPLETE'&&result.completed>0)return 'RESULT_MATCH';
+  if(result.state==='IDLE'&&result.completed===0)return 'RESULT_MATCH';
+  return 'HOLD';
+ }catch{return 'HOLD';}
+}

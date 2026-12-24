@@ -33,6 +33,16 @@ export function openStore(db) {
    return results?.length===3&&results.every((r,i)=>r.success===true&&r.meta?.changes===(i===2?0:1))?"COMMITTED":"HOLD";
   }catch{return "HOLD";}
  }
+ // Read-only evidence, not authorization to retry or resume execution.
+ async function readExecutionReceipt(id,revision,executionId){
+  const hold={state:"HOLD"};
+  if(typeof id!=="string"||!id||!Number.isSafeInteger(revision)||revision<0||revision>=Number.MAX_SAFE_INTEGER||typeof executionId!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(executionId))return hold;
+  try{
+   const row=await db.prepare("SELECT r.execution_id,r.task_id,r.revision_before,r.revision_after,t.revision AS current_revision FROM execution_receipts r LEFT JOIN tasks t ON t.id=r.task_id WHERE r.execution_id=?").bind(executionId).first();
+   if(!row||row.execution_id!==executionId||row.task_id!==id||row.revision_before!==revision||row.revision_after!==revision+1||!Number.isSafeInteger(row.current_revision)||row.current_revision<row.revision_after)return hold;
+   return {state:"RECEIPT_MATCH",executionId,taskId:id,revisionBefore:revision,revisionAfter:row.revision_after,currentRevision:row.current_revision};
+  }catch{return hold;}
+ }
  async function createTrade(id,q){
   if(typeof id!=="string"||!/^[A-Za-z0-9_-]{1,64}$/.test(id)||!q||!Number.isInteger(q.year)||q.year<2001||q.year>new Date().getUTCFullYear()||!Number.isInteger(q.reporter)||q.reporter<1||q.reporter>999||!Number.isInteger(q.partner)||q.partner<0||q.partner>999||typeof q.hs!=="string"||!/^\d{4}(\d{2})?$/.test(q.hs)||!["M","X"].includes(q.flow))throw Error("invalid trade task");
   const {year,reporter,partner,hs,flow}=q;
@@ -45,5 +55,5 @@ export function openStore(db) {
   const result=await db.prepare("INSERT OR IGNORE INTO tasks(id,revision,body) VALUES (?,0,?)").bind(id,JSON.stringify({state:"discovery_ready",keyword:keyword.trim(),...(country?{country}:{})})).run();
   return result.meta.changes===1;
  }
- return {load,create,createTrade,createDiscovery,compareAndSet,compareAndSetWithReceipt};
+ return {load,create,createTrade,createDiscovery,compareAndSet,compareAndSetWithReceipt,readExecutionReceipt};
 }
